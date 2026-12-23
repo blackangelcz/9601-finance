@@ -1,33 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { ArrowLeftRight, Bell, X } from 'lucide-react'
+import { ArrowLeftRight, Bell, Check, Clock, TriangleAlert, X } from 'lucide-react'
 import { actions, onToast, useStore } from '../lib/store'
 import { dayTime } from '../lib/format'
 
 const VARIANTS = {
-  primary: 'bg-brand text-white hover:bg-brand-dark',
-  plain: 'bg-white border border-line hover:border-brand',
-  quiet: 'text-brand hover:bg-brand-soft',
-  late: 'bg-late text-white hover:brightness-90',
+  primary: 'bg-signal text-ink hover:bg-signal-hover',
+  late: 'bg-signal text-ink hover:bg-signal-hover',
+  dark: 'bg-coal text-white hover:bg-coal-2',
+  plain: 'border-[1.5px] border-[#aab5bc] bg-white text-ink hover:border-ink',
+  quiet: 'text-ink underline decoration-line decoration-2 underline-offset-4 hover:decoration-ink',
 }
 
-export function Button({ variant = 'primary', className = '', icon: Icon, children, ...props }) {
+export function Button({ variant = 'primary', big, className = '', icon: Icon, children, ...props }) {
   return (
-    <button type="button" {...props} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}>
-      {Icon && <Icon size={18} className="shrink-0" aria-hidden />}
+    <button type="button" {...props} className={`inline-flex items-center justify-center gap-2.5 rounded-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${big ? 'min-h-15 px-7 text-lg' : 'min-h-12 px-5 text-base'} ${VARIANTS[variant]} ${className}`}>
+      {Icon && <Icon size={big ? 23 : 20} className="shrink-0" aria-hidden />}
       {children}
     </button>
   )
 }
 
 const TONES = {
-  green: 'bg-brand-soft text-brand-dark',
-  late: 'bg-late-soft text-late',
-  grey: 'bg-paper text-muted',
+  green: ['bg-ok-soft text-ok', Check],
+  wait: ['bg-wait-soft text-wait', Clock],
+  late: ['bg-late-soft text-late', TriangleAlert],
+  grey: ['bg-brand-soft text-ink', null],
 }
-export const Badge = ({ tone = 'grey', children }) => <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[13px] font-semibold ${TONES[tone]}`}>{children}</span>
+export function Badge({ tone = 'grey', children }) {
+  const [style, Icon] = TONES[tone]
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-sm font-bold ${style}`}>{Icon && <Icon size={15} strokeWidth={2.6} aria-hidden />}{children}</span>
+}
 
-export const Panel = ({ className = '', children }) => <section className={`rounded-2xl border border-line bg-white ${className}`}>{children}</section>
+export const Panel = ({ className = '', children }) => <section className={`rounded-xl bg-white shadow-[0_1px_2px_rgb(20_25_30/0.12)] ${className}`}>{children}</section>
+
+export const SheetTitle = ({ children }) => <h2 className="mb-3 mt-10 text-2xl font-bold tracking-tight">{children}</h2>
 
 export const Empty = ({ title, children }) => (
   <div className="px-5 py-10 text-center">
@@ -51,10 +58,10 @@ export function Modal({ title, onClose, children, wide }) {
     return () => el.close()
   }, [])
   return (
-    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()} aria-label={title} className={`max-h-[92dvh] w-[calc(100%-24px)] overflow-auto rounded-2xl bg-white text-ink ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
+    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()} aria-label={title} className={`max-h-[92dvh] w-[calc(100%-24px)] overflow-auto rounded-xl bg-white text-ink ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
       <div className="p-5 sm:p-6">
         <header className="mb-5 flex items-start justify-between gap-4">
-          <h2 className="text-xl font-semibold leading-tight">{title}</h2>
+          <h2 className="text-2xl font-bold leading-tight tracking-tight">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Zavrieť" className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-paper"><X size={20} /></button>
         </header>
         {children}
@@ -71,8 +78,8 @@ export function Toasts() {
     setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), 3800)
   }), [])
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-3 bottom-24 z-50 flex flex-col items-center gap-2 lg:bottom-6">
-      {items.map((x) => <p key={x.id} className="rise max-w-md rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white">{x.text}</p>)}
+    <div role="status" className="pointer-events-none fixed inset-x-3 top-3 z-50 flex flex-col items-center gap-2">
+      {items.map((x) => <p key={x.id} className="rise max-w-md rounded-lg bg-white px-5 py-3 font-bold text-ink shadow-[0_6px_24px_rgb(0_0_0/0.35)]">{x.text}</p>)}
     </div>
   )
 }
@@ -83,9 +90,9 @@ function Notes({ to }) {
   const unread = notes.filter((x) => !x.read).length
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Oznámenia, neprečítané: ${unread}`} className="relative grid size-11 place-items-center rounded-[10px] border border-line bg-white hover:border-brand">
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Oznámenia, neprečítané: ${unread}`} className="relative grid size-11 place-items-center rounded-lg text-white hover:bg-coal-2">
         <Bell size={19} />
-        {unread > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-late px-1 text-xs font-bold text-white">{unread}</span>}
+        {unread > 0 && <span className="absolute right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1 text-xs font-bold text-ink">{unread}</span>}
       </button>
       {open && (
         <Modal title="Oznámenia" onClose={() => { setOpen(false); actions.readNotes(to) }}>
@@ -104,56 +111,53 @@ function Notes({ to }) {
   )
 }
 
-const Count = ({ n }) => (n > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-late px-1 text-xs font-bold text-white">{n}</span> : null)
+const Count = ({ n }) => (n > 0 ? <span className="grid h-5.5 min-w-5.5 place-items-center rounded-full bg-signal px-1 text-[13px] font-bold text-ink">{n}</span> : null)
 
-export function Shell({ base, items, who, notesTo, strip, children }) {
-  const mobile = strip
-    ? 'sticky top-0 z-20 flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2'
-    : 'fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]'
-  const mobileItem = strip ? 'flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3' : 'relative flex min-h-16 flex-col items-center justify-center gap-1'
+export function Shell({ base, items, who, notesTo, tools, children }) {
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[232px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-white p-4 lg:flex">
-        <p className="px-3 pt-2 text-2xl font-bold tracking-tight">9601</p>
-        <p className="mb-6 truncate px-3 text-sm text-muted">{who}</p>
-        <nav className="grid gap-1" aria-label="Hlavné menu">
-          {items.map(({ to, label, icon: Icon, count }) => (
-            <NavLink key={to} to={`${base}${to}`} end={!to} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm font-semibold ${isActive ? 'bg-brand-soft text-brand-dark' : 'text-muted hover:bg-paper hover:text-ink'}`}>
-              <Icon size={19} aria-hidden /><span className="flex-1">{label}</span><Count n={count} />
-            </NavLink>
-          ))}
-        </nav>
-        <Link to="/" className="mt-auto flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm font-semibold text-muted hover:bg-paper"><ArrowLeftRight size={18} />Klient / Admin</Link>
-        <a href="https://www.angelodev.eu/" className="px-3 pt-2 text-[13px] text-muted hover:text-ink">By: Ondřej Michl</a>
-      </aside>
-      <div className="min-w-0">
-        <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link to="/" className="text-xl font-bold lg:hidden" aria-label="9601, späť na výber rozhrania">9601</Link>
-            <Badge>Ukážka, vymyslené údaje</Badge>
+    <div className="flex min-h-dvh flex-col">
+      <header className="bg-coal text-white">
+        <div className="mx-auto flex h-19 max-w-[76rem] items-center gap-3 px-4 xl:px-0">
+          <Link to="/" aria-label="9601, späť na výber rozhrania" className="mr-4 text-[26px] font-extrabold tracking-tight">9601</Link>
+          <nav className="hidden h-full items-stretch gap-1 lg:flex" aria-label="Hlavné menu">
+            {items.map(({ to, label, count }) => (
+              <NavLink key={to} to={`${base}${to}`} end={!to} className={({ isActive }) => `flex items-center gap-2 border-b-4 border-t-4 border-t-transparent px-4 font-semibold ${isActive ? 'border-b-signal text-white' : 'border-b-transparent text-fog hover:text-white'}`}>{label}<Count n={count} /></NavLink>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-1">
+            <span className="mr-2 hidden max-w-56 truncate text-fog xl:block">{who}</span>
+            <Notes to={notesTo} />
+            {tools}
+            <Link to="/" aria-label="Prepnúť medzi klientom a adminom" title="Klient / Admin" className="grid size-11 place-items-center rounded-lg hover:bg-coal-2"><ArrowLeftRight size={20} /></Link>
           </div>
-          <Notes to={notesTo} />
-        </header>
-        <nav className={`${mobile} ${strip ? 'mt-3' : ''} lg:hidden`} aria-label="Hlavné menu">
-          {items.map(({ to, label, icon: Icon, count }) => (
-            <NavLink key={to} to={`${base}${to}`} end={!to} className={({ isActive }) => `${mobileItem} text-[13px] font-semibold ${isActive ? `text-brand ${strip ? 'bg-brand-soft' : ''}` : 'text-muted'}`}>
-              <Icon size={strip ? 17 : 21} aria-hidden />{label}
-              {count > 0 && <span className={strip ? '' : 'absolute right-1/4 top-1.5'}><Count n={count} /></span>}
-            </NavLink>
-          ))}
-        </nav>
-        <main className={`mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8 ${strip ? 'pb-12' : 'pb-28 lg:pb-12'}`}>{children}</main>
-      </div>
+        </div>
+      </header>
+      <main className="sheet pb-28 lg:pb-14">{children}</main>
+      <footer className="mt-auto hidden bg-paper lg:block"><div className="mx-auto flex max-w-[76rem] justify-between border-t border-line py-5 text-sm text-muted"><span>Ukážka s vymyslenými údajmi</span><a href="https://www.angelodev.eu/" className="hover:text-ink">By: Ondřej Michl</a></div></footer>
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-coal-line bg-coal pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Hlavné menu">
+        {items.map(({ to, label, short, icon: Icon, count }) => (
+          <NavLink key={to} to={`${base}${to}`} end={!to} className={({ isActive }) => `relative flex min-h-17 flex-col items-center justify-center gap-1 text-[13px] font-semibold ${isActive ? 'text-white shadow-[inset_0_3px_0_var(--color-signal)]' : 'text-fog'}`}>
+            <Icon size={22} aria-hidden />{short || label}
+            {count > 0 && <span className="absolute left-1/2 top-1.5 ml-1.5"><Count n={count} /></span>}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   )
 }
 
-export const PageHead = ({ title, text, children }) => (
-  <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-    <div>
-      <h1 className="text-[28px] font-bold leading-tight tracking-tight sm:text-[34px]">{title}</h1>
-      {text && <p className="mt-1 text-muted">{text}</p>}
+export const PageHead = ({ title, text, back, children, hero }) => (
+  <div className={`masthead bg-coal text-white ${hero ? 'lift' : 'mb-6'}`}>
+    <div className={`mx-auto max-w-[76rem] px-4 pt-6 xl:px-0 ${hero ? 'pb-28' : 'pb-8'}`}>
+      {back}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[32px] font-bold leading-tight tracking-tight sm:text-[42px]">{String(title).replace('s. r. o.', 's.\u00a0r.\u00a0o.')}</h1>
+          {text && <p className="mt-1 text-fog">{text}</p>}
+        </div>
+        {children && <div className="flex flex-wrap gap-2">{children}</div>}
+      </div>
+      {hero}
     </div>
-    {children && <div className="flex flex-wrap gap-2">{children}</div>}
   </div>
 )

@@ -8,6 +8,8 @@ const FIRMS = [
   ['foto', 'Ateliér Svetlo', 'person', 'Adam Príkladný', '99000007'],
 ]
 
+const HISTORY = [[2150, 1480], [2620, 1710], [1890, 1320], [3140, 1560], [2780, 1930]]
+
 export const REGISTRY = [
   { name: 'Záhrady Breza s. r. o.', ico: '99000101', dic: '9900000101', address: 'Vzorová 12, 010 01 Žilina', country: 'SK' },
   { name: 'Stavby Dub s. r. o.', ico: '99000102', dic: '9900000102', address: 'Ukážková 5, 811 01 Bratislava', country: 'SK' },
@@ -32,13 +34,14 @@ export function createSeed() {
   const byAdmin = { by: 'admin', status: 'posted' }
 
   return {
-    version: 1,
+    version: 2,
     seq: 1000,
     session: 'javor',
     settings: { deadlineDay: 15, lateFee: 0.1, simDay: real.getDate() < 18 ? 18 : null },
     firms: FIRMS.map(([id, name, type, contact, ico], i) => ({
       id, name, type, contact, ico, dic: `99${ico}`, email: `${id}@example.com`, phone: '',
       address: `Vzorová ${i + 1}, 010 01 Žilina`, vat: i % 2 === 0,
+      history: HISTORY.map(([income, expense]) => ({ income: Math.round(income * (1 + i * 0.17)), expense: Math.round(expense * (1 + ((i * 3) % 7) * 0.12)) })),
     })),
     subs: [
       { id: 's1', firmId: 'lipka', period, at: at(8, 10, 12), late: false, ticket: null, status: 'done' },

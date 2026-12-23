@@ -3,42 +3,64 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
-  --color-paper: #f2f5f3;
-  --color-ink: #17231f;
-  --color-muted: #5a6963;
-  --color-line: #d9e2dd;
-  --color-brand: #0f6b4f;
-  --color-brand-dark: #0a5039;
-  --color-brand-soft: #e0f0e9;
-  --color-late: #a84a14;
-  --color-late-soft: #fbe9dd;
+  --color-coal: #14191e;
+  --color-coal-2: #20272e;
+  --color-coal-line: #343d46;
+  --color-fog: #a9b4be;
+  --color-paper: #eceff1;
+  --color-ink: #14191e;
+  --color-muted: #55616b;
+  --color-line: #d3dade;
+  --color-brand: #14191e;
+  --color-brand-dark: #14191e;
+  --color-brand-soft: #e4e9ec;
+  --color-signal: #ff6a2b;
+  --color-signal-hover: #ff8149;
+  --color-income: #3987e5;
+  --color-expense: #e8602c;
+  --color-ok: #0b6b42;
+  --color-ok-soft: #d9f2e4;
+  --color-wait: #714800;
+  --color-wait-soft: #ffeec2;
+  --color-late: #a91128;
+  --color-late-soft: #fde2e5;
 }
 
 @layer base {
   html { background: var(--color-paper); }
-  body { color: var(--color-ink); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-  button, a, input, select, textarea { outline-offset: 2px; }
+  body { color: var(--color-ink); font-size: 17px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   button:not(:disabled) { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--color-brand); }
+  :focus-visible { outline: 3px solid var(--color-income); outline-offset: 2px; }
   dialog { margin: auto; }
-  dialog::backdrop { background: rgb(23 35 31 / 0.5); }
+  dialog::backdrop { background: rgb(20 25 30 / 0.6); }
 }
 
 @utility field {
   width: 100%;
-  min-height: 44px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
+  min-height: 48px;
+  border: 1.5px solid #aab5bc;
+  border-radius: 8px;
   background: #fff;
-  padding: 9px 12px;
-  font-size: 16px;
+  color: var(--color-ink);
+  padding: 10px 13px;
+  font-size: 17px;
 }
 
-@utility ticket-edge {
-  mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
-}
+.sheet { display: grid; grid-template-columns: minmax(1rem, 1fr) minmax(0, 76rem) minmax(1rem, 1fr); }
+.sheet > * { grid-column: 2; min-width: 0; }
+.sheet > button { justify-self: start; }
+.sheet > .masthead { grid-column: 1 / -1; }
+.sheet > .masthead.lift + * { margin-top: -4.5rem; position: relative; }
+
+.ticket { mask: radial-gradient(circle 11px at 0 68%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 68%, #0000 97%, #000) right / 51% 100% no-repeat; }
 
 @keyframes scanline { from { top: 6%; } to { top: 92%; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes print { from { clip-path: inset(0 0 100% 0); transform: translateY(-14px); } to { clip-path: inset(0); } }
+@keyframes grow { from { transform: scaleY(0); } }
+@keyframes draw { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
 .scanline { animation: scanline 0.8s ease-in-out infinite alternate; }
 .rise { animation: rise 0.25s ease-out; }
+.print { animation: print 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.grow { transform-origin: bottom; animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.draw { stroke-dasharray: 60; animation: draw 0.5s 0.15s ease-out backwards; }

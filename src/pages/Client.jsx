@@ -1,40 +1,52 @@
 import { useState } from 'react'
-import { Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import { CreditCard, FileStack, House, LogOut, MessageSquare, Plus, Send, Smartphone, UserRound } from 'lucide-react'
-import { actions, firmStatus, isLate, now, toast, unpaidLate, useStore } from '../lib/store'
+import { actions, firmStatus, flowOf, now, toast, unpaidLate, useStore } from '../lib/store'
 import { CATEGORIES, docCount, fold, money, monthName, plural } from '../lib/format'
 import { REGISTRY } from '../lib/seed'
-import { Badge, Button, Field, Modal, PageHead, Panel, Shell } from '../components/ui'
+import { Badge, Button, Field, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
 import { CAT_ICONS, DocList, DocModal, UploadModal } from '../components/docs'
+import { MoneyHero } from '../components/charts'
 import Chat from '../components/Chat'
 
-function Ticket({ status, count, onClose }) {
+function Ticket({ status, onClose }) {
   const { sub, ahead } = status
+  const working = status.key === 'working'
   return (
-    <div className="ticket-edge rise rounded-2xl bg-late px-8 py-6 text-white">
-      <p className="font-semibold">{status.key === 'working' ? 'Práve ste na rade' : 'Prosím počkajte, ste v poradí'}</p>
-      <div className="mt-2 flex items-end justify-between gap-4">
-        <p className="text-7xl font-bold leading-none tabular-nums" aria-label={`Vaše číslo je ${sub.ticket}`}>{sub.ticket}</p>
-        <p className="text-right text-sm">{status.key === 'working' ? 'Účtovníčka spracúva vaše doklady.' : ahead ? `Pred vami: ${plural(ahead, 'klient', 'klienti', 'klientov')}` : 'Pred vami už nikto nie je.'}{count ? <><br />Odoslané: {docCount(count)}</> : null}</p>
+    <div className="ticket print flex h-full flex-col rounded-xl bg-signal text-ink">
+      <div className="px-8 pb-5 pt-6">
+        <p className="text-lg font-bold">{working ? 'Práve ste na rade' : 'Prosím počkajte, ste v poradí'}</p>
+        <p className="mt-1 text-[88px] font-extrabold leading-none tracking-tight tabular-nums" aria-label={`Vaše číslo je ${sub.ticket}`}>{sub.ticket}</p>
       </div>
-      {onClose && <button type="button" onClick={onClose} className="mt-5 min-h-11 w-full rounded-[10px] bg-white text-sm font-semibold text-late">Rozumiem</button>}
+      <div className="mx-8 mt-auto border-t-2 border-dashed border-ink/40 py-5 font-semibold">{working ? 'Účtovníčka spracúva vaše doklady.' : ahead ? `Pred vami: ${plural(ahead, 'klient', 'klienti', 'klientov')}` : 'Pred vami už nikto nie je.'}
+        {onClose && <button type="button" onClick={onClose} className="mt-4 min-h-13 w-full rounded-lg bg-coal font-bold text-white hover:bg-coal-2">Rozumiem</button>}
+      </div>
     </div>
   )
 }
 
 const MESSAGES = {
-  open: ['Termín ešte beží', 'Keď doklady odošlete načas, poradovník sa vás netýka.'],
-  missing: ['Termín už uplynul', 'Doklady môžete odoslať, dostanete však poradové číslo.'],
+  open: ['Termín ešte beží', 'Keď doklady odošlete načas, na nič nečakáte.'],
+  missing: ['Termín už uplynul', 'Doklady odoslať môžete, dostanete však poradové číslo.'],
   sent: ['Odoslané načas', 'Účtovníčka má vaše doklady, netreba nič ďalšie.'],
   working: ['Doklady sa spracúvajú', 'Účtovníčka na nich práve pracuje.'],
   done: ['Tento mesiac je hotový', 'Všetky odoslané doklady sú zaúčtované.'],
+}
+const STEPS = ['Nahrané', 'Odoslané', 'Spracúva sa', 'Zaúčtované']
+
+function Steps({ current }) {
+  return (
+    <ol className="grid grid-cols-4 gap-2">
+      {STEPS.map((label, i) => <li key={label} aria-current={i === current ? 'step' : undefined} className={`border-t-[6px] pt-2 text-[13px] sm:text-base ${i <= current ? 'border-coal font-bold' : 'border-line text-muted'}`}>{label}</li>)}
+    </ol>
+  )
 }
 
 function Home({ firm }) {
   const state = useStore()
   const navigate = useNavigate()
-  const [upload, setUpload] = useState(null)
-  const [sent, setSent] = useState(null)
+  const [upload, setUpload] = useState(false)
+  const [sent, setSent] = useState(false)
   const [pay, setPay] = useState(false)
   const [open, setOpen] = useState(null)
   const docs = state.docs.filter((x) => x.firmId === firm.id)
@@ -44,68 +56,63 @@ function Home({ firm }) {
   const ticket = status.sub?.late && status.key !== 'done'
   const { deadlineDay, lateFee } = state.settings
   const left = deadlineDay - now(state).getDate()
+  const step = drafts.length || !status.sub ? 0 : { queue: 1, sent: 1, working: 2, done: 3 }[status.key]
   const submit = () => {
-    const count = drafts.length
     const sub = actions.submit(firm.id)
-    if (sub?.late) setSent(count)
+    if (sub?.late) setSent(true)
     else toast('Doklady sú odoslané načas')
   }
   const [title, text] = MESSAGES[status.key] || []
 
   return (
     <>
-      <PageHead title={firm.name} text={`Doklady za ${monthName(now(state))}`}>
-        <Button icon={Plus} onClick={() => setUpload('invoices')}>Nahrať doklad</Button>
+      <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />}>
+        <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať doklad</Button>
       </PageHead>
-      <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-        <Panel className="flex flex-col p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold">Pripravené na odoslanie</h2>
-            <span className="text-3xl font-bold tabular-nums">{drafts.length}</span>
+      <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+        <Panel className="flex flex-col gap-7 p-5 sm:p-7">
+          <Steps current={step} />
+          <div className="mt-auto flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <h2 className="text-[28px] font-bold leading-tight tracking-tight">{drafts.length ? `${docCount(drafts.length)} na odoslanie` : docs.length ? 'Všetko je odoslané' : 'Zatiaľ ste nič nenahrali'}</h2>
+              <p className="mt-1 text-muted">{drafts.length ? 'Skontrolujte ich nižšie a pošlite účtovníčke.' : docs.length ? 'Keď pribudne ďalší doklad, nahrajte ho sem.' : 'Začnite prvou faktúrou alebo bločkom.'}</p>
+            </div>
+            {drafts.length > 0 && <Button big icon={Send} onClick={submit}>Odoslať účtovníčke</Button>}
           </div>
-          {drafts.length ? (
-            <>
-              <ul className="my-4 grid gap-1 text-sm text-muted">{drafts.slice(0, 4).map((x) => <li key={x.id} className="truncate">{x.name}</li>)}{drafts.length > 4 && <li>a ďalšie: {drafts.length - 4}</li>}</ul>
-              <Button icon={Send} variant={isLate(state) ? 'late' : 'primary'} className="mt-auto w-full" onClick={submit}>Odoslať účtovníčke</Button>
-            </>
-          ) : <p className="mt-3 text-muted">Všetko, čo ste nahrali, je už odoslané.</p>}
         </Panel>
-        {ticket ? <Ticket status={status} /> : (
-          <Panel className={`p-5 sm:p-6 ${status.key === 'missing' ? 'border-late/40 bg-late-soft' : ''}`}>
-            <p className="text-sm font-semibold text-muted">Termín: do {deadlineDay}. dňa v mesiaci</p>
-            <h2 className={`mt-2 text-2xl font-semibold ${status.key === 'missing' ? 'text-late' : ''}`}>{title}</h2>
-            <p className="mt-1">{text}</p>
-            {status.key === 'open' && <p className="mt-4 text-lg font-semibold text-brand">{left === 0 ? 'Dnes je posledný deň' : `Zostáva: ${plural(left, 'deň', 'dni', 'dní')}`}</p>}
+        {ticket ? <Ticket key={status.sub.id} status={status} /> : (
+          <Panel className="p-5 sm:p-7">
+            <Badge tone={{ missing: 'late', open: 'wait', working: 'wait' }[status.key] || 'green'}>Termín do {deadlineDay}. dňa</Badge>
+            <h2 className="mt-4 text-[28px] font-bold leading-tight tracking-tight">{title}</h2>
+            <p className="mt-2 text-muted">{text}</p>
+            {status.key === 'open' && <p className="mt-4 text-xl font-bold">{left === 0 ? 'Dnes je posledný deň' : `Zostáva: ${plural(left, 'deň', 'dni', 'dní')}`}</p>}
           </Panel>
         )}
       </div>
       {unpaid.length > 0 && lateFee > 0 && (
-        <Panel className="mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
-          <div><h2 className="font-semibold">Poplatok za neskoré doklady: {money(unpaid.length * lateFee)}</h2><p className="text-sm text-muted">{docCount(unpaid.length)} po {money(lateFee)}</p></div>
-          <Button variant="plain" icon={CreditCard} onClick={() => setPay(true)}>Zaplatiť</Button>
+        <Panel className="mt-4 flex flex-wrap items-center justify-between gap-4 p-5 sm:px-7">
+          <div><h2 className="text-lg font-bold">Poplatok za neskoré doklady: {money(unpaid.length * lateFee)}</h2><p className="text-muted">{docCount(unpaid.length)} po {money(lateFee)}</p></div>
+          <Button variant="dark" icon={CreditCard} onClick={() => setPay(true)}>Zaplatiť</Button>
         </Panel>
       )}
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Object.entries(CATEGORIES).map(([id, label]) => {
-          const Icon = CAT_ICONS[id]
-          return (
-            <button key={id} type="button" onClick={() => navigate(`/klient/doklady?typ=${id}`)} className="flex min-h-24 items-center gap-3 rounded-2xl border border-line bg-white p-4 text-left hover:border-brand">
-              <Icon size={22} className="shrink-0 text-brand" aria-hidden /><span><b className="block">{label}</b><span className="text-sm text-muted">{docCount(docs.filter((x) => x.cat === id).length)}</span></span>
-            </button>
-          )
-        })}
+      <div className="grid gap-x-4 lg:grid-cols-[1.7fr_1fr]">
+        <div><SheetTitle>Posledné pohyby</SheetTitle><Panel className="overflow-hidden"><DocList docs={docs.slice(0, 6)} onOpen={setOpen} /></Panel></div>
+        <div><SheetTitle>Podľa druhu</SheetTitle>
+          <Panel className="overflow-hidden"><ul className="divide-y divide-line">{Object.entries(CATEGORIES).map(([id, label]) => {
+            const Icon = CAT_ICONS[id]
+            return <li key={id}><button type="button" onClick={() => navigate(`/klient/doklady?typ=${id}`)} className="flex min-h-19 w-full items-center gap-4 px-5 text-left hover:bg-paper"><Icon size={25} aria-hidden /><b className="flex-1 text-lg">{label}</b><span className="text-2xl font-bold tabular-nums">{docs.filter((x) => x.cat === id).length}</span></button></li>
+          })}</ul></Panel>
+        </div>
       </div>
-      <h2 className="mb-3 mt-8 text-xl font-semibold">Posledné doklady</h2>
-      <Panel className="overflow-hidden"><DocList docs={docs.slice(0, 5)} onOpen={setOpen} /></Panel>
-      {upload && <UploadModal firmId={firm.id} cat={upload} onClose={() => setUpload(null)} />}
+      {upload && <UploadModal firmId={firm.id} onClose={() => setUpload(false)} />}
       {open && <DocModal id={open} role="client" onClose={() => setOpen(null)} />}
-      {sent && ticket && <Modal title="Doklady sú odoslané" onClose={() => setSent(null)}><Ticket status={status} count={sent} onClose={() => setSent(null)} /></Modal>}
+      {sent && ticket && <Modal title="Doklady sú odoslané" onClose={() => setSent(false)}><Ticket status={status} onClose={() => setSent(false)} /></Modal>}
       {pay && (
         <Modal title="Zaplatiť poplatok" onClose={() => setPay(false)}>
-          <p className="text-4xl font-bold">{money(unpaid.length * lateFee)}</p>
+          <p className="text-5xl font-bold tracking-tight">{money(unpaid.length * lateFee)}</p>
           <p className="mb-5 mt-2 text-muted">Toto je ukážka. Nič sa nezaplatí a žiadne údaje karty nepotrebujeme.</p>
           <div className="grid gap-2">
-            {[['Apple Pay', Smartphone], ['Platobná karta', CreditCard]].map(([label, icon]) => <Button key={label} variant="plain" icon={icon} onClick={() => { actions.payFees(firm.id); setPay(false); toast('Ukážka: platba by prebehla teraz') }}>{label}</Button>)}
+            {[['Apple Pay', Smartphone, 'dark'], ['Platobná karta', CreditCard, 'plain']].map(([label, icon, variant]) => <Button key={label} big className="w-full" variant={variant} icon={icon} onClick={() => { actions.payFees(firm.id); setPay(false); toast('Ukážka: platba by prebehla teraz') }}>{label}</Button>)}
           </div>
         </Modal>
       )}
@@ -133,7 +140,7 @@ function Docs({ firm }) {
 export function Tabs({ value, onChange }) {
   return (
     <div className="mb-4 flex gap-2 overflow-x-auto p-1">
-      {[['all', 'Všetko'], ...Object.entries(CATEGORIES)].map(([id, label]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)} className={`min-h-11 shrink-0 rounded-[10px] px-4 text-sm font-semibold ${value === id ? 'bg-ink text-white' : 'border border-line bg-white hover:border-brand'}`}>{label}</button>)}
+      {[['all', 'Všetko'], ...Object.entries(CATEGORIES)].map(([id, label]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)} className={`min-h-12 shrink-0 rounded-lg px-5 font-bold ${value === id ? 'bg-coal text-white' : 'bg-white hover:bg-brand-soft'}`}>{label}</button>)}
     </div>
   )
 }
@@ -174,7 +181,7 @@ function Register({ code, onBack }) {
   if (!type) return (
     <>
       <h1 className="text-3xl font-bold">Kto ste?</h1>
-      <div className="mt-6 grid gap-3">{TYPES.map(([id, label, text]) => <button key={id} type="button" onClick={() => setType(id)} className="rounded-xl border border-line p-4 text-left hover:border-brand"><b className="block text-lg">{label}</b><span className="text-sm text-muted">{text}</span></button>)}</div>
+      <div className="mt-6 grid gap-3">{TYPES.map(([id, label, text]) => <button key={id} type="button" onClick={() => setType(id)} className="rounded-lg border-[1.5px] border-[#aab5bc] p-4 text-left hover:border-brand"><b className="block text-lg">{label}</b><span className="text-sm text-muted">{text}</span></button>)}</div>
       <Button variant="quiet" className="mt-4" onClick={onBack}>Späť</Button>
     </>
   )
@@ -225,8 +232,9 @@ function Welcome() {
     setAccepted(true)
   }
   return (
-    <main className="mx-auto min-h-dvh max-w-xl px-4 py-8">
-      <p className="mb-8 text-2xl font-bold">9601</p>
+    <main className="min-h-dvh bg-coal px-4 py-7">
+      <div className="mx-auto max-w-xl">
+      <Link to="/" className="mb-8 inline-block text-[26px] font-extrabold tracking-tight text-white">9601</Link>
       <Panel className="p-5 sm:p-8">
         {accepted ? <Register code={code.trim().toUpperCase()} onBack={() => setAccepted(false)} /> : (
           <>
@@ -241,6 +249,7 @@ function Welcome() {
           </>
         )}
       </Panel>
+      </div>
     </main>
   )
 }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { createSeed } from './seed'
 import { docCount, periodOf } from './format'
 
-const KEY = '9601-demo-v1'
+const KEY = '9601-demo-v2'
 const listeners = new Set()
 const toastListeners = new Set()
 
@@ -15,7 +15,7 @@ export const onToast = (fn) => {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY))
-    if (saved?.version === 1) return saved
+    if (saved?.version === 2) return saved
   } catch {
     return createSeed()
   }
@@ -180,4 +180,22 @@ export const actions = {
     d.outbox.unshift({ id: nextId(d), type: 'SMS', firmId, text, at: now(d).toISOString() })
     notify(d, firmId, text)
   }),
+}
+
+export const signed = (doc) => (doc.amount === null || doc.cat === 'bank' || doc.cat === 'payroll' ? null : doc.kind === 'out' ? doc.amount : -doc.amount)
+
+export function flowOf(s, firm) {
+  const today = now(s)
+  const period = periodOf(today)
+  const amounts = s.docs.filter((x) => x.firmId === firm.id && x.date.startsWith(period)).map(signed).filter((x) => x !== null)
+  const current = {
+    income: amounts.filter((x) => x > 0).reduce((a, b) => a + b, 0),
+    expense: amounts.filter((x) => x < 0).reduce((a, b) => a - b, 0),
+  }
+  const months = [...(firm.history || []), current]
+  return {
+    ...current,
+    result: current.income - current.expense,
+    months: months.map((x, i) => ({ ...x, date: new Date(today.getFullYear(), today.getMonth() - (months.length - 1 - i), 1) })),
+  }
 }

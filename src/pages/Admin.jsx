@@ -1,20 +1,22 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Copy, Download, FileStack, House, ListOrdered, MessageSquare, Play, Plug, Plus, RotateCcw, Settings, Smartphone, Users } from 'lucide-react'
-import { actions, firmStatus, now, queueOf, toast, unpaidLate, useStore } from '../lib/store'
+import { ArrowLeft, ArrowRight, Check, Clock, Copy, Download, FileStack, House, ListOrdered, MessageSquare, Plug, Plus, RotateCcw, Settings, Smartphone, TriangleAlert, Users } from 'lucide-react'
+import { actions, firmStatus, flowOf, now, queueOf, toast, unpaidLate, useStore } from '../lib/store'
 import { day, dayTime, docCount, fold, money, monthName } from '../lib/format'
 import { downloadZip } from '../lib/files'
-import { Badge, Button, Empty, Field, Modal, PageHead, Panel, Shell } from '../components/ui'
+import { Badge, Button, Empty, Field, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
 import { DocList, DocModal, UploadModal } from '../components/docs'
+import { ArrivalChart, MoneyHero } from '../components/charts'
 import Chat from '../components/Chat'
 import { Tabs } from './Client'
+import Work from './Work'
 
 const STATUS = {
   open: ['grey', 'Čaká sa na doklady'],
   missing: ['late', 'Chýbajú doklady'],
-  sent: ['green', 'Odoslané načas'],
-  queue: ['late', 'V poradí'],
-  working: ['green', 'Spracúva sa'],
+  sent: ['wait', 'Odoslané načas'],
+  queue: ['wait', 'V poradí'],
+  working: ['wait', 'Spracúva sa'],
   done: ['green', 'Hotovo'],
 }
 const FirmBadge = ({ status }) => {
@@ -36,31 +38,58 @@ function RemindModal({ firm, onClose }) {
   )
 }
 
+const SEGMENTS = [
+  ['done', 'Hotovo', '#2fae74', Check],
+  ['wait', 'Čaká', '#f0b429', Clock],
+  ['missing', 'Chýba', '#ee5a63', TriangleAlert],
+]
+const groupOf = (key) => (key === 'done' ? 'done' : ['missing', 'open'].includes(key) ? 'missing' : 'wait')
+
+function ClosingHero({ rows, counts, deadline }) {
+  const groups = Object.fromEntries(SEGMENTS.map(([id]) => [id, rows.filter((x) => groupOf(x.status.key) === id).length]))
+  return (
+    <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_1.25fr]">
+      <div>
+        <p className="font-semibold text-fog">Hotoví klienti</p>
+        <p className="mt-1 text-[60px] font-bold leading-tight tracking-tight tabular-nums">{groups.done} <span className="text-fog">z {rows.length}</span></p>
+        <div className="mt-4 flex gap-1" aria-hidden>{SEGMENTS.flatMap(([id, , color]) => Array.from({ length: groups[id] }, (_, i) => <span key={id + i} className="h-4 flex-1 rounded-sm transition-colors duration-500" style={{ background: color }} />))}</div>
+        <dl className="mt-5 grid grid-cols-3 gap-4">{SEGMENTS.map(([id, label, color, Icon]) => <div key={id}><dt className="flex items-center gap-2 text-fog"><Icon size={18} style={{ color }} aria-hidden />{label}</dt><dd className="text-3xl font-bold tabular-nums">{groups[id]}</dd></div>)}</dl>
+      </div>
+      <ArrivalChart counts={counts} deadline={deadline} />
+    </div>
+  )
+}
+
 function Home() {
   const state = useStore()
   const navigate = useNavigate()
   const [remind, setRemind] = useState(null)
   const queue = queueOf(state)
+  const today = now(state)
   const rows = state.firms.map((firm) => ({ firm, status: firmStatus(state, firm.id) }))
-  const missing = rows.filter((x) => ['missing', 'open'].includes(x.status.key))
-  const stats = [
-    ['Čaká na spracovanie', queue.late.length + queue.onTime.length, '/admin/poradovnik'],
-    ['Z toho po termíne', queue.late.length, '/admin/poradovnik'],
-    ['Ešte neposlali nič', missing.length, '/admin/klienti'],
-    ['Hotovo', rows.filter((x) => x.status.key === 'done').length, '/admin/klienti'],
-  ]
+  const missing = rows.filter((x) => groupOf(x.status.key) === 'missing')
+  const line = [...queue.onTime, ...queue.late]
+  const next = line.find((x) => x.status === 'working') || line[0]
+  const nextDocs = state.docs.filter((x) => x.subId === next?.id && x.status !== 'posted')
+  const counts = Array(new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()).fill(0)
+  queue.subs.forEach((x) => { counts[new Date(x.at).getDate() - 1] += state.docs.filter((d) => d.subId === x.id).length })
   return (
     <>
-      <PageHead title="Prehľad" text={`Obdobie ${monthName(now(state))}, termín do ${state.settings.deadlineDay}. dňa`}><Button icon={ListOrdered} onClick={() => navigate('/admin/poradovnik')}>Spracovať doklady</Button></PageHead>
-      <Panel className="grid grid-cols-2 overflow-hidden lg:grid-cols-4">
-        {stats.map(([label, value, to]) => <Link key={label} to={to} className="p-5 hover:bg-paper"><span className="block text-4xl font-bold tabular-nums">{value}</span><span className="text-sm text-muted">{label}</span></Link>)}
+      <PageHead title="Mesačná uzávierka" text={monthName(today)} hero={<ClosingHero rows={rows} counts={counts} deadline={state.settings.deadlineDay} />} />
+      <Panel className="flex flex-wrap items-center justify-between gap-6 p-5 sm:p-8">
+        {next ? (
+          <>
+            <div><p className="font-semibold text-muted">{next.status === 'working' ? 'Rozpracované' : 'Na rade je'}</p><h2 className="text-[32px] font-bold leading-tight tracking-tight">{state.firms.find((x) => x.id === next.firmId).name}</h2><p className="mt-1 text-muted">{docCount(nextDocs.length)} na zaúčtovanie, odoslané {dayTime(next.at)}</p></div>
+            <Button big icon={ArrowRight} onClick={() => navigate(`/admin/spracovanie/${next.id}`)}>{next.status === 'working' ? 'Pokračovať' : 'Spracovať'}</Button>
+          </>
+        ) : <div><h2 className="text-[28px] font-bold tracking-tight">Nikto nečaká</h2><p className="text-muted">Všetky odoslané doklady sú zaúčtované.</p></div>}
       </Panel>
-      <h2 className="mb-3 mt-8 text-xl font-semibold">Kto ešte neposlal doklady</h2>
+      <SheetTitle>Komu chýbajú doklady</SheetTitle>
       <Panel>
         {!missing.length && <Empty title="Všetci klienti už doklady poslali" />}
         <ul className="divide-y divide-line">{missing.map(({ firm, status }) => (
-          <li key={firm.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-            <Link to={`/admin/klienti/${firm.id}`} className="min-w-40 flex-1 font-semibold hover:text-brand">{firm.name}</Link>
+          <li key={firm.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-7">
+            <span className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><span className="block text-muted">{firm.contact}</span></span>
             <FirmBadge status={status} /><Button variant="plain" icon={Smartphone} onClick={() => setRemind(firm)}>Pripomenúť</Button>
           </li>
         ))}</ul>
@@ -70,21 +99,41 @@ function Home() {
   )
 }
 
-function QueueRow({ sub }) {
+function useGlide(order) {
+  const list = useRef(null)
+  const tops = useRef(new Map())
+  useLayoutEffect(() => {
+    if (!list.current) return
+    const next = new Map()
+    for (const el of list.current.children) {
+      const top = el.offsetTop
+      const before = tops.current.get(el.dataset.id)
+      if (before !== undefined && before !== top) el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+      next.set(el.dataset.id, top)
+    }
+    tops.current = next
+  }, [order])
+  return list
+}
+
+function QueueList({ subs, empty }) {
   const state = useStore()
-  const firm = state.firms.find((x) => x.id === sub.firmId)
-  const docs = state.docs.filter((x) => x.subId === sub.id)
+  const navigate = useNavigate()
+  const list = useGlide(subs.map((x) => x.id).join())
+  if (!subs.length) return <Panel><Empty title={empty} /></Panel>
   return (
-    <li className="flex flex-wrap items-center gap-4 px-5 py-4">
-      {sub.late && <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-late text-2xl font-bold tabular-nums text-white" aria-label={`Poradie ${sub.ticket}`}>{sub.ticket}</span>}
-      <div className="min-w-40 flex-1">
-        <Link to={`/admin/klienti/${firm.id}`} className="font-semibold hover:text-brand">{firm.name}</Link>
-        <p className="text-sm text-muted">{docCount(docs.length)}, odoslané {dayTime(sub.at)}</p>
-      </div>
-      {sub.status === 'waiting'
-        ? <Button variant="plain" icon={Play} onClick={() => actions.startSub(sub.id)}>Začať</Button>
-        : <><Badge tone="green">Spracúva sa</Badge><Button icon={Check} onClick={() => { actions.finishSub(sub.id); toast(`${firm.name}: zaúčtované`) }}>Zaúčtované</Button></>}
-    </li>
+    <Panel className="overflow-hidden"><ul ref={list} className="relative divide-y divide-line">{subs.map((sub) => {
+      const firm = state.firms.find((x) => x.id === sub.firmId)
+      const docs = state.docs.filter((x) => x.subId === sub.id)
+      return (
+        <li key={sub.id} data-id={sub.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 bg-white px-5 py-4 sm:px-7">
+          {sub.late && <span className="w-10 text-center text-[42px] font-extrabold leading-none tabular-nums" aria-label={`Poradie ${sub.ticket}`}>{sub.ticket}</span>}
+          <div className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><p className="text-muted">{docCount(docs.length)}, odoslané {dayTime(sub.at)}</p></div>
+          {sub.status === 'working' && <Button variant="plain" icon={Check} onClick={() => { actions.finishSub(sub.id); toast(`${firm.name}: zaúčtované`) }}>Všetko zaúčtované</Button>}
+          <Button variant={sub.status === 'working' ? 'primary' : 'dark'} icon={ArrowRight} onClick={() => navigate(`/admin/spracovanie/${sub.id}`)}>{sub.status === 'working' ? 'Pokračovať' : 'Spracovať'}</Button>
+        </li>
+      )
+    })}</ul></Panel>
   )
 }
 
@@ -93,10 +142,10 @@ function Queue() {
   return (
     <>
       <PageHead title="Poradovník" text="Kto poslal načas, má prednosť. Ostatní idú podľa čísla." />
-      <h2 className="mb-3 text-xl font-semibold">Načas</h2>
-      <Panel>{onTime.length ? <ul className="divide-y divide-line">{onTime.map((x) => <QueueRow key={x.id} sub={x} />)}</ul> : <Empty title="Nikto tu nečaká" />}</Panel>
-      <h2 className="mb-3 mt-8 text-xl font-semibold">Po termíne</h2>
-      <Panel>{late.length ? <ul className="divide-y divide-line">{late.map((x) => <QueueRow key={x.id} sub={x} />)}</ul> : <Empty title="Poradovník je prázdny" />}</Panel>
+      <h2 className="mb-3 text-2xl font-bold tracking-tight">Načas</h2>
+      <QueueList subs={onTime} empty="Nikto tu nečaká" />
+      <SheetTitle>Po termíne</SheetTitle>
+      <QueueList subs={late} empty="Poradovník je prázdny" />
     </>
   )
 }
@@ -135,7 +184,7 @@ function Clients() {
       <Panel className="overflow-hidden">
         {!firms.length && <Empty title="Žiadny klient nezodpovedá hľadaniu" />}
         <ul className="divide-y divide-line">{firms.map((firm) => (
-          <li key={firm.id}><Link to={`/admin/klienti/${firm.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 hover:bg-paper"><span className="min-w-40 flex-1"><b className="block font-semibold">{firm.name}</b><span className="text-sm text-muted">{firm.contact}{firm.ico ? `, IČO ${firm.ico}` : ''}</span></span><FirmBadge status={firmStatus(state, firm.id)} /></Link></li>
+          <li key={firm.id}><Link to={`/admin/klienti/${firm.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 hover:bg-paper"><span className="min-w-40 flex-1"><b className="block text-lg">{firm.name}</b><span className="text-muted">{firm.contact}{firm.ico ? `, IČO ${firm.ico}` : ''}</span></span><span className="hidden w-44 text-right md:block"><b className="block text-lg tabular-nums">{money(flowOf(state, firm).income + flowOf(state, firm).expense)}</b><span className="text-sm text-muted">suma dokladov</span></span><span className="flex w-52 md:justify-end"><FirmBadge status={firmStatus(state, firm.id)} /></span></Link></li>
         ))}</ul>
       </Panel>
       {invite && <InviteModal onClose={() => setInvite(false)} />}
@@ -159,11 +208,10 @@ function Client() {
   const info = [['Kontakt', firm.contact], ['E-mail', firm.email], ['Telefón', firm.phone], ['IČO', firm.ico], ['DIČ', firm.dic], ['Platiteľ DPH', firm.vat ? 'Áno' : 'Nie'], ['Adresa', firm.address], ['Neuhradený poplatok', fees ? money(fees) : null]].filter((x) => x[1])
   return (
     <>
-      <Link to="/admin/klienti" className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted hover:text-ink"><ArrowLeft size={17} />Klienti</Link>
-      <PageHead title={firm.name}><Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button></PageHead>
-      <Panel className="mb-6 p-5">
-        <div className="mb-4 flex flex-wrap items-center gap-2"><FirmBadge status={firmStatus(state, id)} /><Button variant="quiet" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="quiet" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button><Button variant="quiet" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-sm text-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl>
+      <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>}><Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button></PageHead>
+      <Panel className="mb-6 p-5 sm:p-7">
+        <div className="mb-6 flex flex-wrap items-center gap-3"><FirmBadge status={firmStatus(state, id)} /><span className="grow" /><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button><Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[15px] text-muted">{k}</dt><dd className="break-words font-bold">{v}</dd></div>)}</dl>
       </Panel>
       <Tabs value={cat} onChange={setCat} />
       <Panel className="overflow-hidden"><DocList docs={docs} onOpen={setOpen} empty="Klient sem zatiaľ nič neposlal" /></Panel>
@@ -231,7 +279,7 @@ function Connections() {
         <Button disabled={!ready.length} onClick={() => { actions.transfer(ready.map((x) => x.id)); toast('Ukážka: doklady by sa teraz preniesli') }}>Preniesť doklady</Button>
       </Panel>
       <Panel><ul className="divide-y divide-line">{LINKS.map(([name, text, label]) => <li key={name} className="flex flex-wrap items-center gap-3 px-5 py-4"><div className="min-w-56 flex-1"><b className="font-semibold">{name}</b><p className="text-sm text-muted">{text}</p></div><Badge tone={label === 'Dá sa napojiť' ? 'green' : 'grey'}>{label}</Badge></li>)}</ul></Panel>
-      <h2 className="mb-3 mt-8 text-xl font-semibold">Upozornenia z ukážky</h2>
+      <SheetTitle>Upozornenia z ukážky</SheetTitle>
       <Panel>{state.outbox.length ? <ul className="divide-y divide-line">{state.outbox.map((x) => <li key={x.id} className="px-5 py-3"><p><b>{x.type}</b> pre {state.firms.find((f) => f.id === x.firmId)?.name}, {dayTime(x.at)}</p><p className="text-sm text-muted">{x.text}</p></li>)}</ul> : <Empty title="Zatiaľ žiadne">Objavia sa tu SMS a e-maily, ktoré by odišli.</Empty>}</Panel>
     </>
   )
@@ -239,15 +287,16 @@ function Connections() {
 
 function Options() {
   const state = useStore()
+  const navigate = useNavigate()
   const { deadlineDay, lateFee, simDay } = state.settings
   return (
     <>
-      <PageHead title="Nastavenia" />
+      <PageHead title="Nastavenia"><Button variant="plain" icon={Plug} onClick={() => navigate('/admin/prepojenia')}>Prepojenia s KROS a ďalšími</Button></PageHead>
       <Panel className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
         <Field label="Termín na doklady (deň v mesiaci)"><select className="field" value={deadlineDay} onChange={(e) => actions.setSettings({ deadlineDay: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>{i + 1}.</option>)}</select></Field>
         <Field label="Poplatok za neskorý doklad"><select className="field" value={lateFee} onChange={(e) => actions.setSettings({ lateFee: Number(e.target.value) })}>{[0, 0.01, 0.1, 0.5, 1].map((x) => <option key={x} value={x}>{x ? money(x) : 'Bez poplatku'}</option>)}</select></Field>
       </Panel>
-      <h2 className="mb-3 mt-8 text-xl font-semibold">Predvádzanie ukážky</h2>
+      <SheetTitle>Predvádzanie ukážky</SheetTitle>
       <Panel className="p-5 sm:p-6">
         <p className="mb-3 text-muted">Aplikácia sa teraz správa, akoby bolo {day(now(state))}.</p>
         <div className="flex flex-wrap gap-2">{[[10, 'Pred termínom (10.)'], [18, 'Po termíne (18.)'], [null, 'Skutočný dátum']].map(([value, label]) => <Button key={label} variant={simDay === value ? 'primary' : 'plain'} aria-pressed={simDay === value} onClick={() => actions.setSettings({ simDay: value })}>{label}</Button>)}</div>
@@ -262,18 +311,17 @@ export default function AdminApp() {
   const queue = queueOf(state)
   const items = [
     { to: '', label: 'Prehľad', icon: House },
-    { to: '/poradovnik', label: 'Poradovník', icon: ListOrdered, count: queue.late.length + queue.onTime.length },
+    { to: '/poradovnik', label: 'Poradovník', short: 'Poradie', icon: ListOrdered, count: queue.late.length + queue.onTime.length },
     { to: '/klienti', label: 'Klienti', icon: Users },
     { to: '/doklady', label: 'Doklady', icon: FileStack },
     { to: '/spravy', label: 'Správy', icon: MessageSquare, count: new Set(state.messages.filter((x) => x.from === 'client' && !x.read).map((x) => x.firmId)).size },
-    { to: '/prepojenia', label: 'Prepojenia', icon: Plug },
-    { to: '/nastavenia', label: 'Nastavenia', icon: Settings },
   ]
   return (
-    <Shell base="/admin" items={items} who="Účtovníčka" notesTo="admin" strip>
+    <Shell base="/admin" items={items} who="Účtovníčka" notesTo="admin" tools={<Link to="/admin/nastavenia" aria-label="Nastavenia" title="Nastavenia" className="grid size-11 place-items-center rounded-lg hover:bg-coal-2"><Settings size={20} /></Link>}>
       <Routes>
         <Route index element={<Home />} />
         <Route path="poradovnik" element={<Queue />} />
+        <Route path="spracovanie/:id" element={<Work />} />
         <Route path="klienti" element={<Clients />} />
         <Route path="klienti/:id" element={<Client />} />
         <Route path="doklady" element={<Docs />} />

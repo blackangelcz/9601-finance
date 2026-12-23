@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, Download, FileText, Landmark, Lock, Pencil, QrCode, Receipt, Send, Trash2, Upload, Users } from 'lucide-react'
-import { actions, now, toast, useStore } from '../lib/store'
+import { actions, now, signed, toast, useStore } from '../lib/store'
 import { CATEGORIES, day, isoDay, money } from '../lib/format'
 import { canPreview, docImage, downloadDoc, readFile } from '../lib/files'
 import { Badge, Button, Empty, Field, Modal } from './ui'
@@ -10,7 +10,7 @@ export const CAT_ICONS = { invoices: FileText, receipts: Receipt, bank: Landmark
 export function DocStatus({ doc }) {
   if (doc.status === 'posted') return <Badge tone="green">{doc.by === 'admin' ? 'Od účtovníčky' : 'Zaúčtované'}</Badge>
   if (doc.status === 'draft') return <Badge>Neodoslané</Badge>
-  return doc.late ? <Badge tone="late">Po termíne</Badge> : <Badge tone="green">Odoslané</Badge>
+  return <Badge tone="wait">{doc.late ? 'Po termíne' : 'Odoslané'}</Badge>
 }
 
 export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú žiadne doklady' }) {
@@ -18,18 +18,19 @@ export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú ž
   if (!docs.length) return <Empty title={empty} />
   return (
     <ul className="divide-y divide-line">
-      {docs.map((doc) => {
-        const Icon = CAT_ICONS[doc.cat]
+      {[...docs].sort((a, b) => b.date.localeCompare(a.date)).map((doc) => {
+        const date = new Date(doc.date)
+        const value = signed(doc)
         return (
           <li key={doc.id}>
-            <button type="button" onClick={() => onOpen(doc.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-paper sm:px-5">
-              <Icon size={20} className="shrink-0 text-brand" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{doc.name}</span>
-                <span className="block truncate text-sm text-muted">{showFirm ? firms.find((x) => x.id === doc.firmId)?.name : doc.partner || CATEGORIES[doc.cat]}, {day(doc.date)}</span>
+            <button type="button" onClick={() => onOpen(doc.id)} className="grid w-full grid-cols-[2.75rem_1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3.5 text-left hover:bg-paper sm:grid-cols-[2.75rem_1fr_10.5rem_9rem] sm:px-6">
+              <span className="row-span-2 text-center sm:row-span-1"><span className="block text-2xl font-bold leading-none tabular-nums">{date.getDate()}</span><span className="text-sm text-muted">{date.toLocaleDateString('sk-SK', { month: 'short' })}</span></span>
+              <span className="min-w-0">
+                <span className="block truncate font-bold">{doc.name}</span>
+                <span className="block truncate text-[15px] text-muted">{showFirm ? firms.find((x) => x.id === doc.firmId)?.name : doc.partner || CATEGORIES[doc.cat]}</span>
               </span>
-              <span className="hidden w-28 text-right font-semibold tabular-nums sm:block">{doc.amount === null ? '' : money(doc.amount)}</span>
-              <DocStatus doc={doc} />
+              <span className="order-last col-start-2 sm:order-none sm:col-start-auto"><DocStatus doc={doc} /></span>
+              <span className={`text-right text-lg font-bold tabular-nums ${value > 0 ? 'text-ok' : ''}`}>{value === null ? <span className="text-[15px] font-semibold text-muted">{CATEGORIES[doc.cat]}</span> : `${value > 0 ? '+' : ''}${money(value)}`}</span>
             </button>
           </li>
         )
@@ -38,7 +39,7 @@ export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú ž
   )
 }
 
-function DocFields({ value, onChange }) {
+export function DocFields({ value, onChange }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.value })
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -64,7 +65,7 @@ function DocFields({ value, onChange }) {
   )
 }
 
-const normalize = (v) => ({ ...v, kind: v.cat === 'invoices' ? v.kind || 'in' : null, amount: v.amount === '' || v.amount === null ? null : Number(v.amount) })
+export const normalize = (v) => ({ ...v, kind: v.cat === 'invoices' ? v.kind || 'in' : null, amount: v.amount === '' || v.amount === null ? null : Number(v.amount) })
 
 export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }) {
   const today = isoDay(now(useStore()))
@@ -121,7 +122,7 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
       ) : scanning ? (
         <div className="relative mx-auto grid h-72 max-w-60 place-items-center overflow-hidden rounded-xl bg-ink text-white" role="status">
           <QrCode size={120} strokeWidth={1.2} />
-          <span className="scanline absolute inset-x-4 h-0.5 bg-[#6fe0b4]" />
+          <span className="scanline absolute inset-x-4 h-0.5 bg-signal" />
           <span className="absolute bottom-4 text-sm font-semibold">Čítam QR kód</span>
         </div>
       ) : (
