@@ -43,13 +43,6 @@ export const Empty = ({ title, children }) => (
   </div>
 )
 
-export const Field = ({ label, children }) => (
-  <label className="block">
-    <span className="mb-1 block text-sm font-semibold">{label}</span>
-    {children}
-  </label>
-)
-
 export function Modal({ title, onClose, children, wide }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -58,7 +51,7 @@ export function Modal({ title, onClose, children, wide }) {
     return () => el.close()
   }, [])
   return (
-    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()} aria-label={title} className={`max-h-[92dvh] w-[calc(100%-24px)] overflow-auto rounded-xl bg-white text-ink ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
+    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && !ref.current.querySelector(':popover-open') && onClose()} aria-label={title} className={`max-h-[92dvh] w-[calc(100%-24px)] overflow-auto rounded-xl bg-white text-ink ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
       <div className="p-5 sm:p-6">
         <header className="mb-5 flex items-start justify-between gap-4">
           <h2 className="text-2xl font-bold leading-tight tracking-tight">{title}</h2>
@@ -69,6 +62,16 @@ export function Modal({ title, onClose, children, wide }) {
     </dialog>
   )
 }
+
+export const Confirm = ({ title, text, action, onYes, onClose }) => (
+  <Modal title={title} onClose={onClose}>
+    <p className="text-lg">{text}</p>
+    <div className="mt-6 flex flex-wrap gap-2">
+      <Button variant="dark" onClick={onYes}>{action}</Button>
+      <Button variant="plain" onClick={onClose}>Zrušiť</Button>
+    </div>
+  </Modal>
+)
 
 export function Toasts() {
   const [items, setItems] = useState([])
@@ -128,7 +131,7 @@ export function Shell({ base, items, who, notesTo, tools, children }) {
             <span className="mr-2 hidden max-w-56 truncate text-fog xl:block">{who}</span>
             <Notes to={notesTo} />
             {tools}
-            <Link to="/" aria-label="Prepnúť medzi klientom a adminom" title="Klient / Admin" className="grid size-11 place-items-center rounded-lg hover:bg-coal-2"><ArrowLeftRight size={20} /></Link>
+            <Link to="/" aria-label="Prepnúť medzi klientom a adminom" data-tip="Klient / Admin" className="tip grid size-11 place-items-center rounded-lg hover:bg-coal-2"><ArrowLeftRight size={20} /></Link>
           </div>
         </div>
       </header>

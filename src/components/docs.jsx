@@ -3,7 +3,8 @@ import { Camera, Download, FileText, Landmark, Lock, Pencil, QrCode, Receipt, Se
 import { actions, now, signed, toast, useStore } from '../lib/store'
 import { CATEGORIES, day, isoDay, money } from '../lib/format'
 import { canPreview, docImage, downloadDoc, readFile } from '../lib/files'
-import { Badge, Button, Empty, Field, Modal } from './ui'
+import { AmountField, DateField, Field, Form, Select, parseAmount } from './fields'
+import { Badge, Button, Confirm, Empty, Modal } from './ui'
 
 export const CAT_ICONS = { invoices: FileText, receipts: Receipt, bank: Landmark, payroll: Users }
 
@@ -39,33 +40,26 @@ export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú ž
   )
 }
 
+const CAT_OPTIONS = Object.entries(CATEGORIES)
+const KIND_OPTIONS = [['in', 'Prijatá (platím ja)'], ['out', 'Vystavená (platí mi zákazník)']]
+
 export function DocFields({ value, onChange }) {
-  const set = (key) => (e) => onChange({ ...value, [key]: e.target.value })
+  const put = (key) => (next) => onChange({ ...value, [key]: next })
+  const set = (key) => (e) => put(key)(e.target.value)
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Typ dokladu">
-        <select className="field" value={value.cat} onChange={set('cat')}>
-          {Object.entries(CATEGORIES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-      </Field>
-      {value.cat === 'invoices' && (
-        <Field label="Faktúra je">
-          <select className="field" value={value.kind || 'in'} onChange={set('kind')}>
-            <option value="in">Prijatá (platím ja)</option>
-            <option value="out">Vystavená (platí mi zákazník)</option>
-          </select>
-        </Field>
-      )}
+      <Select label="Typ dokladu" value={value.cat} options={CAT_OPTIONS} onChange={put('cat')} />
+      {value.cat === 'invoices' && <Select label="Faktúra je" value={value.kind || 'in'} options={KIND_OPTIONS} onChange={put('kind')} />}
       <div className="sm:col-span-2"><Field label="Názov"><input className="field" required value={value.name} onChange={set('name')} /></Field></div>
       <Field label="Obchodný partner"><input className="field" value={value.partner} onChange={set('partner')} /></Field>
       <Field label="Číslo dokladu"><input className="field" value={value.number} onChange={set('number')} /></Field>
-      <Field label="Dátum"><input className="field" type="date" required value={value.date} onChange={set('date')} /></Field>
-      <Field label="Suma v EUR"><input className="field" type="number" step="0.01" min="0" inputMode="decimal" value={value.amount ?? ''} onChange={set('amount')} /></Field>
+      <DateField label="Dátum" required value={value.date} onChange={put('date')} />
+      <AmountField label="Suma v EUR" value={value.amount} onChange={put('amount')} />
     </div>
   )
 }
 
-export const normalize = (v) => ({ ...v, kind: v.cat === 'invoices' ? v.kind || 'in' : null, amount: v.amount === '' || v.amount === null ? null : Number(v.amount) })
+export const normalize = (v) => ({ ...v, kind: v.cat === 'invoices' ? v.kind || 'in' : null, amount: parseAmount(v.amount) })
 
 export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }) {
   const today = isoDay(now(useStore()))
@@ -114,11 +108,11 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
   return (
     <Modal title={form ? 'Skontrolujte údaje' : scanning ? 'Skenujem bloček' : 'Nahrať doklad'} onClose={onClose}>
       {form ? (
-        <form onSubmit={save} className="grid gap-5">
+        <Form onSubmit={save} className="grid gap-5">
           {form.file ? <p className="rounded-lg bg-paper px-3 py-2 text-sm">Súbor: <b className="break-all">{form.file.name}</b></p> : <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand-dark">Údaje sa vyplnili z QR kódu vzorového bločku.</p>}
           <DocFields value={form} onChange={setForm} />
           <Button type="submit">Uložiť doklad</Button>
-        </form>
+        </Form>
       ) : scanning ? (
         <div className="relative mx-auto grid h-72 max-w-60 place-items-center overflow-hidden rounded-xl bg-ink text-white" role="status">
           <QrCode size={120} strokeWidth={1.2} />
@@ -151,6 +145,7 @@ export function DocModal({ id, role, onClose }) {
   const doc = state.docs.find((x) => x.id === id)
   const firm = state.firms.find((x) => x.id === doc?.firmId)
   const [form, setForm] = useState(null)
+  const [asking, setAsking] = useState(false)
   const image = useMemo(() => (doc && canPreview(doc) ? docImage(doc, firm.name) : null), [doc, firm])
   if (!doc) return null
   const admin = role === 'admin'
@@ -163,18 +158,19 @@ export function DocModal({ id, role, onClose }) {
     toast('Zmeny sú uložené')
   }
   const remove = () => {
-    if (!window.confirm(`Odstrániť doklad „${doc.name}“?`)) return
     onClose()
     actions.removeDoc(id)
   }
 
+  if (asking) return <Confirm key="ask" title="Odstrániť doklad?" text={`${doc.name} sa natrvalo vymaže.`} action="Odstrániť" onYes={remove} onClose={() => setAsking(false)} />
+
   return (
-    <Modal title={form ? 'Upraviť doklad' : doc.name} onClose={onClose} wide={!form}>
+    <Modal key="doc" title={form ? 'Upraviť doklad' : doc.name} onClose={onClose} wide={!form}>
       {form ? (
-        <form onSubmit={save} className="grid gap-5">
+        <Form onSubmit={save} className="grid gap-5">
           <DocFields value={form} onChange={setForm} />
           <div className="flex gap-2"><Button type="submit">Uložiť zmeny</Button><Button variant="plain" onClick={() => setForm(null)}>Zrušiť</Button></div>
-        </form>
+        </Form>
       ) : (
         <div className="grid gap-6 sm:grid-cols-[1fr_260px]">
           <div className="grid min-h-48 place-items-center overflow-hidden rounded-xl border border-line bg-paper p-3">
@@ -190,7 +186,7 @@ export function DocModal({ id, role, onClose }) {
               {!admin && doc.kind === 'out' && !doc.einvoice && <Button icon={Send} onClick={() => { actions.editDoc(id, { einvoice: true }); toast('Ukážka: takto by odišla e-faktúra zákazníkovi') }}>Poslať ako e-faktúru</Button>}
               <Button variant="plain" icon={Download} onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť</Button>
               {editable && <Button variant="plain" icon={Pencil} onClick={() => setForm({ ...doc })}>Upraviť</Button>}
-              {!admin && doc.status === 'draft' && <Button variant="quiet" icon={Trash2} onClick={remove}>Odstrániť</Button>}
+              {!admin && doc.status === 'draft' && <Button variant="quiet" icon={Trash2} onClick={() => setAsking(true)}>Odstrániť</Button>}
             </div>
             {!editable && <p className="flex gap-2 text-sm text-muted"><Lock size={16} className="mt-0.5 shrink-0" />{doc.by === 'admin' ? 'Doklad od účtovníčky sa dá len stiahnuť.' : 'Odoslaný doklad už môže upraviť len účtovníčka.'}</p>}
           </div>

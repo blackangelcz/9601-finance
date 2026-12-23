@@ -4,7 +4,8 @@ import { CreditCard, FileStack, House, LogOut, MessageSquare, Plus, Send, Smartp
 import { actions, firmStatus, flowOf, now, toast, unpaidLate, useStore } from '../lib/store'
 import { CATEGORIES, docCount, fold, money, monthName, plural } from '../lib/format'
 import { REGISTRY } from '../lib/seed'
-import { Badge, Button, Field, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
+import { Badge, Button, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
+import { Checkbox, DateField, Field, Form } from '../components/fields'
 import { CAT_ICONS, DocList, DocModal, UploadModal } from '../components/docs'
 import { MoneyHero } from '../components/charts'
 import Chat from '../components/Chat'
@@ -186,7 +187,7 @@ function Register({ code, onBack }) {
     </>
   )
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <Form onSubmit={submit} className="grid gap-4">
       <h1 className="text-3xl font-bold">Vaše údaje</h1>
       {type === 'company' && (
         <div>
@@ -202,19 +203,19 @@ function Register({ code, onBack }) {
             <Field label="IČO"><input className="field" required inputMode="numeric" value={form.ico} onChange={set('ico')} /></Field>
             <Field label="DIČ"><input className="field" value={form.dic} onChange={set('dic')} /></Field>
           </div>
-          <label className="flex min-h-11 items-center gap-3 font-semibold"><input type="checkbox" className="size-5 accent-brand" checked={form.vat} onChange={(e) => setForm({ ...form, vat: e.target.checked })} />Platiteľ DPH</label>
+          <Checkbox label="Platiteľ DPH" checked={form.vat} onChange={(vat) => setForm({ ...form, vat })} />
         </>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Meno"><input className="field" required value={form.first} onChange={set('first')} /></Field>
         <Field label="Priezvisko"><input className="field" required value={form.last} onChange={set('last')} /></Field>
-        {type !== 'company' && <Field label="Dátum narodenia"><input className="field" type="date" value={form.birth} onChange={set('birth')} /></Field>}
+        {type !== 'company' && <DateField label="Dátum narodenia" value={form.birth} onChange={(birth) => setForm({ ...form, birth })} />}
         <Field label="Telefón"><input className="field" type="tel" value={form.phone} onChange={set('phone')} /></Field>
       </div>
       <Field label="Adresa"><input className="field" value={form.address} onChange={set('address')} /></Field>
       <Field label="E-mail"><input className="field" type="email" required value={form.email} onChange={set('email')} /></Field>
       <div className="flex gap-2"><Button type="submit">Vytvoriť účet</Button><Button variant="plain" onClick={() => setType(null)}>Späť</Button></div>
-    </form>
+    </Form>
   )
 }
 
@@ -240,11 +241,11 @@ function Welcome() {
           <>
             <h1 className="text-3xl font-bold">Prístup len na pozvánku</h1>
             <p className="mt-2 text-muted">Kód ste dostali od svojej účtovníčky. Na vyskúšanie použite UKAZKA.</p>
-            <form onSubmit={check} className="mt-6 grid gap-3">
+            <Form onSubmit={check} className="mt-6 grid gap-3">
               <Field label="Kód pozvánky"><input className="field uppercase" value={code} onChange={(e) => { setCode(e.target.value); setError('') }} required aria-invalid={!!error} /></Field>
               {error && <p role="alert" className="text-sm font-semibold text-late">{error}</p>}
               <Button type="submit">Registrovať sa</Button>
-            </form>
+            </Form>
             <Button variant="plain" className="mt-3 w-full" onClick={() => actions.login('javor')}>Otvoriť ukážkový účet</Button>
           </>
         )}

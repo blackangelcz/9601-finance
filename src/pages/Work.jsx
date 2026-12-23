@@ -5,6 +5,7 @@ import { actions, queueOf, toast, useStore } from '../lib/store'
 import { docCount } from '../lib/format'
 import { canPreview, docImage, downloadDoc } from '../lib/files'
 import { Button, PageHead, Panel } from '../components/ui'
+import { Form } from '../components/fields'
 import { DocFields, normalize } from '../components/docs'
 
 function Editor({ doc, firm, last }) {
@@ -20,13 +21,13 @@ function Editor({ doc, firm, last }) {
       <div className="grid min-h-72 place-items-center bg-[#cfd6db] p-4 sm:p-7 lg:rounded-bl-xl">
         {canPreview(doc) ? <img src={docImage(doc, firm.name)} alt={`Doklad: ${doc.name}`} className="max-h-[68dvh] w-auto shadow-lg" /> : <p className="break-all text-center">{doc.file.name}<br />Náhľad tohto súboru ukážka nezobrazuje.</p>}
       </div>
-      <form onSubmit={post} className="flex flex-col gap-6 p-5 sm:p-7">
+      <Form onSubmit={post} className="flex flex-col gap-6 p-5 sm:p-7">
         <DocFields value={form} onChange={setForm} />
         <div className="mt-auto grid gap-3">
           <Button big type="submit" icon={Check} className="w-full">{last ? 'Zaúčtovať a dokončiť' : 'Zaúčtovať a ďalší'}</Button>
           <Button variant="plain" icon={Download} className="w-full" onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť doklad</Button>
         </div>
-      </form>
+      </Form>
     </div>
   )
 }

@@ -4,7 +4,8 @@ import { ArrowLeft, ArrowRight, Check, Clock, Copy, Download, FileStack, House, 
 import { actions, firmStatus, flowOf, now, queueOf, toast, unpaidLate, useStore } from '../lib/store'
 import { day, dayTime, docCount, fold, money, monthName } from '../lib/format'
 import { downloadZip } from '../lib/files'
-import { Badge, Button, Empty, Field, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
+import { Badge, Button, Confirm, Empty, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
+import { Field, Form, Select } from '../components/fields'
 import { DocList, DocModal, UploadModal } from '../components/docs'
 import { ArrivalChart, MoneyHero } from '../components/charts'
 import Chat from '../components/Chat'
@@ -29,11 +30,11 @@ function RemindModal({ firm, onClose }) {
   const [text, setText] = useState(`Dobrý deň, chýbajú nám vaše doklady za tento mesiac. Termín je do ${settings.deadlineDay}. dňa. 9601`)
   return (
     <Modal title={`SMS pre: ${firm.name}`} onClose={onClose}>
-      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); actions.remind(firm.id, text); toast('Ukážka: SMS sa zapísala, nič sa neodoslalo'); onClose() }}>
+      <Form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); actions.remind(firm.id, text); toast('Ukážka: SMS sa zapísala, nič sa neodoslalo'); onClose() }}>
         <Field label="Text správy"><textarea className="field min-h-32" required value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <p className="text-sm text-muted">V ukážke sa skutočná SMS neodošle. Klient uvidí oznámenie v aplikácii.</p>
         <Button type="submit" icon={Smartphone}>Pripomenúť</Button>
-      </form>
+      </Form>
     </Modal>
   )
 }
@@ -166,7 +167,7 @@ function InviteModal({ onClose }) {
       {link ? (
         <div className="grid gap-4"><Field label="Odkaz na registráciu"><input className="field" readOnly value={link} onFocus={(e) => e.target.select()} /></Field><p className="text-sm text-muted">V ukážke odkaz funguje len v tomto prehliadači. E-mail sa neodoslal.</p><Button icon={Copy} onClick={copy}>Kopírovať odkaz</Button></div>
       ) : (
-        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setLink(`${window.location.origin}/klient?pozvanka=${actions.invite(email)}`) }}><Field label="E-mail klienta"><input className="field" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Button type="submit">Vytvoriť pozvánku</Button></form>
+        <Form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setLink(`${window.location.origin}/klient?pozvanka=${actions.invite(email)}`) }}><Field label="E-mail klienta"><input className="field" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Button type="submit">Vytvoriť pozvánku</Button></Form>
       )}
     </Modal>
   )
@@ -285,7 +286,11 @@ function Connections() {
   )
 }
 
+const DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => [i + 1, `${i + 1}.`])
+const FEE_OPTIONS = [0, 0.01, 0.1, 0.5, 1].map((x) => [x, x ? money(x) : 'Bez poplatku'])
+
 function Options() {
+  const [asking, setAsking] = useState(false)
   const state = useStore()
   const navigate = useNavigate()
   const { deadlineDay, lateFee, simDay } = state.settings
@@ -293,15 +298,16 @@ function Options() {
     <>
       <PageHead title="Nastavenia"><Button variant="plain" icon={Plug} onClick={() => navigate('/admin/prepojenia')}>Prepojenia s KROS a ďalšími</Button></PageHead>
       <Panel className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
-        <Field label="Termín na doklady (deň v mesiaci)"><select className="field" value={deadlineDay} onChange={(e) => actions.setSettings({ deadlineDay: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>{i + 1}.</option>)}</select></Field>
-        <Field label="Poplatok za neskorý doklad"><select className="field" value={lateFee} onChange={(e) => actions.setSettings({ lateFee: Number(e.target.value) })}>{[0, 0.01, 0.1, 0.5, 1].map((x) => <option key={x} value={x}>{x ? money(x) : 'Bez poplatku'}</option>)}</select></Field>
+        <Select label="Termín na doklady (deň v mesiaci)" value={deadlineDay} options={DAY_OPTIONS} onChange={(x) => actions.setSettings({ deadlineDay: x })} />
+        <Select label="Poplatok za neskorý doklad" value={lateFee} options={FEE_OPTIONS} onChange={(x) => actions.setSettings({ lateFee: x })} />
       </Panel>
       <SheetTitle>Predvádzanie ukážky</SheetTitle>
       <Panel className="p-5 sm:p-6">
         <p className="mb-3 text-muted">Aplikácia sa teraz správa, akoby bolo {day(now(state))}.</p>
         <div className="flex flex-wrap gap-2">{[[10, 'Pred termínom (10.)'], [18, 'Po termíne (18.)'], [null, 'Skutočný dátum']].map(([value, label]) => <Button key={label} variant={simDay === value ? 'primary' : 'plain'} aria-pressed={simDay === value} onClick={() => actions.setSettings({ simDay: value })}>{label}</Button>)}</div>
-        <Button variant="quiet" icon={RotateCcw} className="mt-5" onClick={() => { if (window.confirm('Vrátiť ukážku na začiatok? Všetko, čo ste v nej pridali, sa vymaže.')) { actions.reset(); toast('Ukážka je znova na začiatku') } }}>Vrátiť ukážku na začiatok</Button>
+        <Button variant="quiet" icon={RotateCcw} className="mt-5" onClick={() => setAsking(true)}>Vrátiť ukážku na začiatok</Button>
       </Panel>
+      {asking && <Confirm title="Vrátiť ukážku na začiatok?" text="Všetko, čo ste v nej pridali, sa vymaže." action="Áno, vrátiť" onYes={() => { actions.reset(); setAsking(false); toast('Ukážka je znova na začiatku') }} onClose={() => setAsking(false)} />}
     </>
   )
 }
@@ -317,7 +323,7 @@ export default function AdminApp() {
     { to: '/spravy', label: 'Správy', icon: MessageSquare, count: new Set(state.messages.filter((x) => x.from === 'client' && !x.read).map((x) => x.firmId)).size },
   ]
   return (
-    <Shell base="/admin" items={items} who="Účtovníčka" notesTo="admin" tools={<Link to="/admin/nastavenia" aria-label="Nastavenia" title="Nastavenia" className="grid size-11 place-items-center rounded-lg hover:bg-coal-2"><Settings size={20} /></Link>}>
+    <Shell base="/admin" items={items} who="Účtovníčka" notesTo="admin" tools={<Link to="/admin/nastavenia" aria-label="Nastavenia" data-tip="Nastavenia" className="tip grid size-11 place-items-center rounded-lg hover:bg-coal-2"><Settings size={20} /></Link>}>
       <Routes>
         <Route index element={<Home />} />
         <Route path="poradovnik" element={<Queue />} />
