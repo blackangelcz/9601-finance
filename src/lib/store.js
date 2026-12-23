@@ -80,7 +80,8 @@ export function firmStatus(s, firmId) {
   const { subs, late } = queueOf(s)
   const mine = subs.filter((x) => x.firmId === firmId)
   const waiting = late.find((x) => x.firmId === firmId)
-  if (waiting) return { key: waiting.status === 'working' ? 'working' : 'queue', sub: waiting, ahead: late.indexOf(waiting) }
+  const serving = late[0]?.ticket
+  if (waiting) return { key: waiting.status === 'working' ? 'working' : 'queue', sub: waiting, ahead: late.indexOf(waiting), serving }
   const open = mine.find((x) => x.status !== 'done')
   if (open) return { key: open.status === 'working' ? 'working' : 'sent', sub: open, ahead: 0 }
   if (mine.length) return { key: 'done', sub: mine[0], ahead: 0 }

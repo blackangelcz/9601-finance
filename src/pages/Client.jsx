@@ -1,23 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import { CreditCard, FileStack, House, LogOut, MessageSquare, Plus, Send, Smartphone, UserRound } from 'lucide-react'
 import { actions, firmStatus, flowOf, now, toast, unpaidLate, useStore } from '../lib/store'
 import { CATEGORIES, docCount, fold, money, monthName, plural } from '../lib/format'
 import { REGISTRY } from '../lib/seed'
 import { Badge, Button, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
-import { Checkbox, DateField, Field, Form } from '../components/fields'
+import { Checkbox, DateField, Field, Form, Problem } from '../components/fields'
 import { CAT_ICONS, DocList, DocModal, UploadModal } from '../components/docs'
 import { MoneyHero } from '../components/charts'
 import Chat from '../components/Chat'
+import Flip from '../components/Flip'
+import Month from '../components/Month'
 
 function Ticket({ status, onClose }) {
-  const { sub, ahead } = status
+  const { sub, ahead, serving } = status
   const working = status.key === 'working'
   return (
-    <div className="ticket print flex h-full flex-col rounded-xl bg-signal text-ink">
+    <div className="ticket print flex h-full flex-col rounded-xl bg-signal text-night">
       <div className="px-8 pb-5 pt-6">
         <p className="text-lg font-bold">{working ? 'Práve ste na rade' : 'Prosím počkajte, ste v poradí'}</p>
-        <p className="mt-1 text-[88px] font-extrabold leading-none tracking-tight tabular-nums" aria-label={`Vaše číslo je ${sub.ticket}`}>{sub.ticket}</p>
+        <div className="mt-3 flex items-end justify-between gap-4">
+          <p><span className="block font-semibold">Vaše číslo</span><span className="text-[5.5rem] font-extrabold leading-none tracking-tight tabular-nums" aria-label={`Vaše číslo je ${sub.ticket}`}>{sub.ticket}</span></p>
+          <p className="text-center" aria-live="polite"><span className="mb-1.5 block font-semibold">Na rade</span><Flip value={serving} className="h-20 w-18 text-5xl font-extrabold tabular-nums" /></p>
+        </div>
       </div>
       <div className="mx-8 mt-auto border-t-2 border-dashed border-ink/40 py-5 font-semibold">{working ? 'Účtovníčka spracúva vaše doklady.' : ahead ? `Pred vami: ${plural(ahead, 'klient', 'klienti', 'klientov')}` : 'Pred vami už nikto nie je.'}
         {onClose && <button type="button" onClick={onClose} className="mt-4 min-h-13 w-full rounded-lg bg-coal font-bold text-white hover:bg-coal-2">Rozumiem</button>}
@@ -36,9 +41,17 @@ const MESSAGES = {
 const STEPS = ['Nahrané', 'Odoslané', 'Spracúva sa', 'Zaúčtované']
 
 function Steps({ current }) {
+  const before = useRef(current)
+  const from = before.current
+  useEffect(() => { before.current = current }, [current])
   return (
     <ol className="grid grid-cols-4 gap-2">
-      {STEPS.map((label, i) => <li key={label} aria-current={i === current ? 'step' : undefined} className={`border-t-[6px] pt-2 text-[13px] sm:text-base ${i <= current ? 'border-coal font-bold' : 'border-line text-muted'}`}>{label}</li>)}
+      {STEPS.map((label, i) => (
+        <li key={label} aria-current={i === current ? 'step' : undefined} className={`text-[min(0.8125rem,3.2vw)] transition-colors duration-500 sm:text-base ${i <= current ? 'font-bold' : 'text-muted'}`}>
+          <span className="mb-2 block h-1.5 bg-line" aria-hidden><span className="block h-full origin-left bg-brand transition-transform duration-500 ease-out" style={{ transform: `scaleX(${i <= current ? 1 : 0})`, transitionDelay: `${Math.max(0, i - from - 1) * 350}ms` }} /></span>
+          {label}
+        </li>
+      ))}
     </ol>
   )
 }
@@ -70,12 +83,12 @@ function Home({ firm }) {
       <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />}>
         <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať doklad</Button>
       </PageHead>
-      <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+      <div className="grid gap-4 wide:grid-cols-[1.7fr_1fr]">
         <Panel className="flex flex-col gap-7 p-5 sm:p-7">
           <Steps current={step} />
           <div className="mt-auto flex flex-wrap items-end justify-between gap-5">
             <div>
-              <h2 className="text-[28px] font-bold leading-tight tracking-tight">{drafts.length ? `${docCount(drafts.length)} na odoslanie` : docs.length ? 'Všetko je odoslané' : 'Zatiaľ ste nič nenahrali'}</h2>
+              <h2 className="text-[1.75rem] font-bold leading-tight tracking-tight">{drafts.length ? `${docCount(drafts.length)} na odoslanie` : docs.length ? 'Všetko je odoslané' : 'Zatiaľ ste nič nenahrali'}</h2>
               <p className="mt-1 text-muted">{drafts.length ? 'Skontrolujte ich nižšie a pošlite účtovníčke.' : docs.length ? 'Keď pribudne ďalší doklad, nahrajte ho sem.' : 'Začnite prvou faktúrou alebo bločkom.'}</p>
             </div>
             {drafts.length > 0 && <Button big icon={Send} onClick={submit}>Odoslať účtovníčke</Button>}
@@ -84,7 +97,7 @@ function Home({ firm }) {
         {ticket ? <Ticket key={status.sub.id} status={status} /> : (
           <Panel className="p-5 sm:p-7">
             <Badge tone={{ missing: 'late', open: 'wait', working: 'wait' }[status.key] || 'green'}>Termín do {deadlineDay}. dňa</Badge>
-            <h2 className="mt-4 text-[28px] font-bold leading-tight tracking-tight">{title}</h2>
+            <h2 className="mt-4 text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h2>
             <p className="mt-2 text-muted">{text}</p>
             {status.key === 'open' && <p className="mt-4 text-xl font-bold">{left === 0 ? 'Dnes je posledný deň' : `Zostáva: ${plural(left, 'deň', 'dni', 'dní')}`}</p>}
           </Panel>
@@ -96,14 +109,17 @@ function Home({ firm }) {
           <Button variant="dark" icon={CreditCard} onClick={() => setPay(true)}>Zaplatiť</Button>
         </Panel>
       )}
-      <div className="grid gap-x-4 lg:grid-cols-[1.7fr_1fr]">
-        <div><SheetTitle>Posledné pohyby</SheetTitle><Panel className="overflow-hidden"><DocList docs={docs.slice(0, 6)} onOpen={setOpen} /></Panel></div>
-        <div><SheetTitle>Podľa druhu</SheetTitle>
-          <Panel className="overflow-hidden"><ul className="divide-y divide-line">{Object.entries(CATEGORIES).map(([id, label]) => {
+      <div className="grid gap-x-4 wide:grid-cols-[1.7fr_1fr]">
+        <div className="min-w-0">
+          <SheetTitle>Posledné pohyby</SheetTitle>
+          <Panel className="overflow-hidden"><DocList docs={docs.slice(0, 6)} onOpen={setOpen} /></Panel>
+          <SheetTitle>Podľa druhu</SheetTitle>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">{Object.entries(CATEGORIES).map(([id, label]) => {
             const Icon = CAT_ICONS[id]
-            return <li key={id}><button type="button" onClick={() => navigate(`/klient/doklady?typ=${id}`)} className="flex min-h-19 w-full items-center gap-4 px-5 text-left hover:bg-paper"><Icon size={25} aria-hidden /><b className="flex-1 text-lg">{label}</b><span className="text-2xl font-bold tabular-nums">{docs.filter((x) => x.cat === id).length}</span></button></li>
-          })}</ul></Panel>
+            return <li key={id}><button type="button" onClick={() => navigate(`/klient/doklady?typ=${id}`)} className="w-full rounded-xl bg-surface p-4 text-left shadow-[0_1px_2px_rgb(20_25_30/0.12)] hover:shadow-[inset_0_0_0_2px_var(--color-edge)]"><span className="flex items-center justify-between"><Icon size={25} aria-hidden /><span className="text-3xl font-bold tabular-nums">{docs.filter((x) => x.cat === id).length}</span></span><b className="mt-3 block text-lg">{label}</b></button></li>
+          })}</ul>
         </div>
+        <div className="min-w-0"><SheetTitle>Kalendár</SheetTitle><Month docs={docs} onOpen={setOpen} /></div>
       </div>
       {upload && <UploadModal firmId={firm.id} onClose={() => setUpload(false)} />}
       {open && <DocModal id={open} role="client" onClose={() => setOpen(null)} />}
@@ -141,7 +157,7 @@ function Docs({ firm }) {
 export function Tabs({ value, onChange }) {
   return (
     <div className="mb-4 flex gap-2 overflow-x-auto p-1">
-      {[['all', 'Všetko'], ...Object.entries(CATEGORIES)].map(([id, label]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)} className={`min-h-12 shrink-0 rounded-lg px-5 font-bold ${value === id ? 'bg-coal text-white' : 'bg-white hover:bg-brand-soft'}`}>{label}</button>)}
+      {[['all', 'Všetko'], ...Object.entries(CATEGORIES)].map(([id, label]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)} className={`min-h-12 shrink-0 rounded-lg px-5 font-bold ${value === id ? 'bg-brand text-onbrand' : 'bg-surface hover:bg-brand-soft'}`}>{label}</button>)}
     </div>
   )
 }
@@ -182,7 +198,7 @@ function Register({ code, onBack }) {
   if (!type) return (
     <>
       <h1 className="text-3xl font-bold">Kto ste?</h1>
-      <div className="mt-6 grid gap-3">{TYPES.map(([id, label, text]) => <button key={id} type="button" onClick={() => setType(id)} className="rounded-lg border-[1.5px] border-[#aab5bc] p-4 text-left hover:border-brand"><b className="block text-lg">{label}</b><span className="text-sm text-muted">{text}</span></button>)}</div>
+      <div className="mt-6 grid gap-3">{TYPES.map(([id, label, text]) => <button key={id} type="button" onClick={() => setType(id)} className="rounded-lg border-[1.5px] border-edge p-4 text-left hover:border-brand"><b className="block text-lg">{label}</b><span className="text-sm text-muted">{text}</span></button>)}</div>
       <Button variant="quiet" className="mt-4" onClick={onBack}>Späť</Button>
     </>
   )
@@ -235,7 +251,7 @@ function Welcome() {
   return (
     <main className="min-h-dvh bg-coal px-4 py-7">
       <div className="mx-auto max-w-xl">
-      <Link to="/" className="mb-8 inline-block text-[26px] font-extrabold tracking-tight text-white">9601</Link>
+      <Link to="/" className="mb-8 inline-block text-[1.625rem] font-extrabold tracking-tight text-white">9601</Link>
       <Panel className="p-5 sm:p-8">
         {accepted ? <Register code={code.trim().toUpperCase()} onBack={() => setAccepted(false)} /> : (
           <>
@@ -243,7 +259,7 @@ function Welcome() {
             <p className="mt-2 text-muted">Kód ste dostali od svojej účtovníčky. Na vyskúšanie použite UKAZKA.</p>
             <Form onSubmit={check} className="mt-6 grid gap-3">
               <Field label="Kód pozvánky"><input className="field uppercase" value={code} onChange={(e) => { setCode(e.target.value); setError('') }} required aria-invalid={!!error} /></Field>
-              {error && <p role="alert" className="text-sm font-semibold text-late">{error}</p>}
+              {error && <Problem>{error}</Problem>}
               <Button type="submit">Registrovať sa</Button>
             </Form>
             <Button variant="plain" className="mt-3 w-full" onClick={() => actions.login('javor')}>Otvoriť ukážkový účet</Button>

@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Clock, Copy, Download, FileStack, House, ListOrdered, MessageSquare, Plug, Plus, RotateCcw, Settings, Smartphone, TriangleAlert, Users } from 'lucide-react'
 import { actions, firmStatus, flowOf, now, queueOf, toast, unpaidLate, useStore } from '../lib/store'
 import { day, dayTime, docCount, fold, money, monthName } from '../lib/format'
@@ -10,6 +10,10 @@ import { DocList, DocModal, UploadModal } from '../components/docs'
 import { ArrivalChart, MoneyHero } from '../components/charts'
 import Chat from '../components/Chat'
 import { Tabs } from './Client'
+import { Binder } from '../components/binder'
+import Palette from '../components/Palette'
+import { useGlide } from '../lib/motion'
+import Roll from '../components/Roll'
 import Work from './Work'
 
 const STATUS = {
@@ -49,10 +53,10 @@ const groupOf = (key) => (key === 'done' ? 'done' : ['missing', 'open'].includes
 function ClosingHero({ rows, counts, deadline }) {
   const groups = Object.fromEntries(SEGMENTS.map(([id]) => [id, rows.filter((x) => groupOf(x.status.key) === id).length]))
   return (
-    <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_1.25fr]">
+    <div className="mt-8 grid gap-10 wide:grid-cols-[1fr_1.25fr]">
       <div>
         <p className="font-semibold text-fog">Hotoví klienti</p>
-        <p className="mt-1 text-[60px] font-bold leading-tight tracking-tight tabular-nums">{groups.done} <span className="text-fog">z {rows.length}</span></p>
+        <p className="mt-1 text-[3.75rem] font-bold leading-tight tracking-tight tabular-nums"><Roll text={String(groups.done)} /> <span className="text-fog">z {rows.length}</span></p>
         <div className="mt-4 flex gap-1" aria-hidden>{SEGMENTS.flatMap(([id, , color]) => Array.from({ length: groups[id] }, (_, i) => <span key={id + i} className="h-4 flex-1 rounded-sm transition-colors duration-500" style={{ background: color }} />))}</div>
         <dl className="mt-5 grid grid-cols-3 gap-4">{SEGMENTS.map(([id, label, color, Icon]) => <div key={id}><dt className="flex items-center gap-2 text-fog"><Icon size={18} style={{ color }} aria-hidden />{label}</dt><dd className="text-3xl font-bold tabular-nums">{groups[id]}</dd></div>)}</dl>
       </div>
@@ -69,6 +73,7 @@ function Home() {
   const today = now(state)
   const rows = state.firms.map((firm) => ({ firm, status: firmStatus(state, firm.id) }))
   const missing = rows.filter((x) => groupOf(x.status.key) === 'missing')
+  const waiting = useGlide(missing.map((x) => x.firm.id).join())
   const line = [...queue.onTime, ...queue.late]
   const next = line.find((x) => x.status === 'working') || line[0]
   const nextDocs = state.docs.filter((x) => x.subId === next?.id && x.status !== 'posted')
@@ -80,16 +85,24 @@ function Home() {
       <Panel className="flex flex-wrap items-center justify-between gap-6 p-5 sm:p-8">
         {next ? (
           <>
-            <div><p className="font-semibold text-muted">{next.status === 'working' ? 'Rozpracované' : 'Na rade je'}</p><h2 className="text-[32px] font-bold leading-tight tracking-tight">{state.firms.find((x) => x.id === next.firmId).name}</h2><p className="mt-1 text-muted">{docCount(nextDocs.length)} na zaúčtovanie, odoslané {dayTime(next.at)}</p></div>
+            <div><p className="font-semibold text-muted">{next.status === 'working' ? 'Rozpracované' : 'Na rade je'}</p><h2 className="text-[2rem] font-bold leading-tight tracking-tight">{state.firms.find((x) => x.id === next.firmId).name}</h2><p className="mt-1 text-muted">{docCount(nextDocs.length)} na zaúčtovanie, odoslané {dayTime(next.at)}</p></div>
             <Button big icon={ArrowRight} onClick={() => navigate(`/admin/spracovanie/${next.id}`)}>{next.status === 'working' ? 'Pokračovať' : 'Spracovať'}</Button>
           </>
-        ) : <div><h2 className="text-[28px] font-bold tracking-tight">Nikto nečaká</h2><p className="text-muted">Všetky odoslané doklady sú zaúčtované.</p></div>}
+        ) : <div><h2 className="text-[1.75rem] font-bold tracking-tight">Nikto nečaká</h2><p className="text-muted">Všetky odoslané doklady sú zaúčtované.</p></div>}
+      </Panel>
+      <SheetTitle>Šanóny za tento mesiac</SheetTitle>
+      <Panel className="px-4 pb-5 pt-2 sm:px-6">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(8.25rem,44%),1fr))] gap-x-0">{rows.map(({ firm, status }) => {
+          const docs = state.docs.filter((x) => queue.subs.some((s) => s.id === x.subId && s.firmId === firm.id))
+          const look = groupOf(status.key)
+          return <li key={firm.id} className="border-b-[10px] border-[#b9a287] px-1.5"><Link to={look === 'wait' ? `/admin/spracovanie/${status.sub.id}` : `/admin/klienti/${firm.id}`} className="block rounded-lg"><Binder id={firm.id} name={firm.name} look={look} total={docs.length} posted={docs.filter((x) => x.status === 'posted').length} /></Link></li>
+        })}</ul>
       </Panel>
       <SheetTitle>Komu chýbajú doklady</SheetTitle>
       <Panel>
         {!missing.length && <Empty title="Všetci klienti už doklady poslali" />}
-        <ul className="divide-y divide-line">{missing.map(({ firm, status }) => (
-          <li key={firm.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-7">
+        <ul ref={waiting} className="relative divide-y divide-line">{missing.map(({ firm, status }) => (
+          <li key={firm.id} data-id={firm.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-7">
             <span className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><span className="block text-muted">{firm.contact}</span></span>
             <FirmBadge status={status} /><Button variant="plain" icon={Smartphone} onClick={() => setRemind(firm)}>Pripomenúť</Button>
           </li>
@@ -98,23 +111,6 @@ function Home() {
       {remind && <RemindModal firm={remind} onClose={() => setRemind(null)} />}
     </>
   )
-}
-
-function useGlide(order) {
-  const list = useRef(null)
-  const tops = useRef(new Map())
-  useLayoutEffect(() => {
-    if (!list.current) return
-    const next = new Map()
-    for (const el of list.current.children) {
-      const top = el.offsetTop
-      const before = tops.current.get(el.dataset.id)
-      if (before !== undefined && before !== top) el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
-      next.set(el.dataset.id, top)
-    }
-    tops.current = next
-  }, [order])
-  return list
 }
 
 function QueueList({ subs, empty }) {
@@ -127,8 +123,8 @@ function QueueList({ subs, empty }) {
       const firm = state.firms.find((x) => x.id === sub.firmId)
       const docs = state.docs.filter((x) => x.subId === sub.id)
       return (
-        <li key={sub.id} data-id={sub.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 bg-white px-5 py-4 sm:px-7">
-          {sub.late && <span className="w-10 text-center text-[42px] font-extrabold leading-none tabular-nums" aria-label={`Poradie ${sub.ticket}`}>{sub.ticket}</span>}
+        <li key={sub.id} data-id={sub.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 bg-surface px-5 py-4 sm:px-7">
+          {sub.late && <span className="w-10 text-center text-[2.625rem] font-extrabold leading-none tabular-nums" aria-label={`Poradie ${sub.ticket}`}>{sub.ticket}</span>}
           <div className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><p className="text-muted">{docCount(docs.length)}, odoslané {dayTime(sub.at)}</p></div>
           {sub.status === 'working' && <Button variant="plain" icon={Check} onClick={() => { actions.finishSub(sub.id); toast(`${firm.name}: zaúčtované`) }}>Všetko zaúčtované</Button>}
           <Button variant={sub.status === 'working' ? 'primary' : 'dark'} icon={ArrowRight} onClick={() => navigate(`/admin/spracovanie/${sub.id}`)}>{sub.status === 'working' ? 'Pokračovať' : 'Spracovať'}</Button>
@@ -178,14 +174,15 @@ function Clients() {
   const [query, setQuery] = useState('')
   const [invite, setInvite] = useState(false)
   const firms = state.firms.filter((x) => fold(`${x.name} ${x.ico} ${x.contact}`).includes(fold(query)))
+  const list = useGlide(firms.map((x) => x.id).join())
   return (
     <>
       <PageHead title="Klienti"><Button icon={Plus} onClick={() => setInvite(true)}>Pozvať klienta</Button></PageHead>
       <input className="field mb-4 max-w-md" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Hľadať podľa mena alebo IČO" aria-label="Hľadať klienta" />
       <Panel className="overflow-hidden">
         {!firms.length && <Empty title="Žiadny klient nezodpovedá hľadaniu" />}
-        <ul className="divide-y divide-line">{firms.map((firm) => (
-          <li key={firm.id}><Link to={`/admin/klienti/${firm.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 hover:bg-paper"><span className="min-w-40 flex-1"><b className="block text-lg">{firm.name}</b><span className="text-muted">{firm.contact}{firm.ico ? `, IČO ${firm.ico}` : ''}</span></span><span className="hidden w-44 text-right md:block"><b className="block text-lg tabular-nums">{money(flowOf(state, firm).income + flowOf(state, firm).expense)}</b><span className="text-sm text-muted">suma dokladov</span></span><span className="flex w-52 md:justify-end"><FirmBadge status={firmStatus(state, firm.id)} /></span></Link></li>
+        <ul ref={list} className="relative divide-y divide-line">{firms.map((firm) => (
+          <li key={firm.id} data-id={firm.id}><Link to={`/admin/klienti/${firm.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 hover:bg-paper"><span className="min-w-40 flex-1"><b className="block text-lg">{firm.name}</b><span className="text-muted">{firm.contact}{firm.ico ? `, IČO ${firm.ico}` : ''}</span></span><span className="hidden w-44 text-right md:block"><b className="block text-lg tabular-nums">{money(flowOf(state, firm).income + flowOf(state, firm).expense)}</b><span className="text-sm text-muted">suma dokladov</span></span><span className="flex w-52 md:justify-end"><FirmBadge status={firmStatus(state, firm.id)} /></span></Link></li>
         ))}</ul>
       </Panel>
       {invite && <InviteModal onClose={() => setInvite(false)} />}
@@ -212,7 +209,7 @@ function Client() {
       <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>}><Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button></PageHead>
       <Panel className="mb-6 p-5 sm:p-7">
         <div className="mb-6 flex flex-wrap items-center gap-3"><FirmBadge status={firmStatus(state, id)} /><span className="grow" /><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button><Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[15px] text-muted">{k}</dt><dd className="break-words font-bold">{v}</dd></div>)}</dl>
+        <dl className="grid gap-4 sm:grid-cols-2 wide:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[0.9375rem] text-muted">{k}</dt><dd className="break-words font-bold">{v}</dd></div>)}</dl>
       </Panel>
       <Tabs value={cat} onChange={setCat} />
       <Panel className="overflow-hidden"><DocList docs={docs} onOpen={setOpen} empty="Klient sem zatiaľ nič neposlal" /></Panel>
@@ -227,7 +224,9 @@ function Docs() {
   const state = useStore()
   const [cat, setCat] = useState('all')
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const open = params.get('doklad')
+  const setOpen = (id) => setParams(id ? { doklad: id } : {})
   const docs = state.docs.filter((x) => x.status !== 'draft' && (cat === 'all' || x.cat === cat) && fold(`${x.name} ${x.partner} ${x.number} ${state.firms.find((f) => f.id === x.firmId)?.name}`).includes(fold(query)))
   return (
     <>
@@ -323,7 +322,7 @@ export default function AdminApp() {
     { to: '/spravy', label: 'Správy', icon: MessageSquare, count: new Set(state.messages.filter((x) => x.from === 'client' && !x.read).map((x) => x.firmId)).size },
   ]
   return (
-    <Shell base="/admin" items={items} who="Účtovníčka" notesTo="admin" tools={<Link to="/admin/nastavenia" aria-label="Nastavenia" data-tip="Nastavenia" className="tip grid size-11 place-items-center rounded-lg hover:bg-coal-2"><Settings size={20} /></Link>}>
+    <Shell base="/admin" items={items} who="Účtovníčka" notesTo="admin" search={<Palette />} tools={<Link to="/admin/nastavenia" aria-label="Nastavenia" data-tip="Nastavenia" className="tip grid size-[44px] place-items-center rounded-lg hover:bg-coal-2"><Settings size={20} /></Link>}>
       <Routes>
         <Route index element={<Home />} />
         <Route path="poradovnik" element={<Queue />} />

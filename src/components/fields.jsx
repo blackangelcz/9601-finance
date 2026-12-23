@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
 import { now, useStore } from '../lib/store'
 import { day, isoDay } from '../lib/format'
+import { viewScale } from '../lib/view'
 
 function problem({ validity, type, validationMessage }) {
   if (validity.valueMissing) return 'Toto pole treba vyplniť.'
@@ -19,6 +20,10 @@ export function Form({ onSubmit, ...props }) {
   return <form noValidate onSubmit={submit} {...props} />
 }
 
+export const Problem = ({ children }) => (
+  <div className="unfold"><p role="alert" className="flex min-h-0 items-start gap-1.5 overflow-hidden pt-1.5 text-sm font-semibold text-late"><TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />{children}</p></div>
+)
+
 export function Field({ label, id, value, children }) {
   const [error, setError] = useState('')
   useEffect(() => setError(''), [value])
@@ -26,16 +31,18 @@ export function Field({ label, id, value, children }) {
   return (
     <div className="min-w-0" data-error={error ? '' : undefined} onInvalidCapture={(e) => setError(problem(e.target))} onInputCapture={() => setError('')}>
       {id ? <><label htmlFor={id}>{caption}</label>{children}</> : <label className="block">{caption}{children}</label>}
-      {error && <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-late"><TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />{error}</p>}
+      {error && <Problem>{error}</Problem>}
     </div>
   )
 }
 
-function usePopup(height, width = 0, onOpen) {
+export function usePopup(baseHeight, baseWidth = 0, onOpen) {
   const anchor = useRef(null)
   const panel = useRef(null)
   const [open, setOpen] = useState(false)
   const place = () => {
+    const height = baseHeight * viewScale()
+    const width = baseWidth * viewScale()
     const box = anchor.current.getBoundingClientRect()
     const below = window.innerHeight - box.bottom - 18
     const above = box.top - 18
@@ -156,7 +163,7 @@ function Calendar({ value, today, onPick }) {
     else if (view === 'months') go(clampDay(year, month + n, cursor.getDate()))
     else go(clampDay(year + n, month, cursor.getDate()))
   }
-  const cell = (on, mark) => `grid min-h-11 place-items-center rounded-lg tabular-nums ${on ? 'bg-coal font-bold text-white' : mark ? 'font-bold shadow-[inset_0_0_0_2px_var(--color-signal)] hover:bg-brand-soft' : 'hover:bg-brand-soft'}`
+  const cell = (on, mark) => `grid min-h-11 place-items-center rounded-lg tabular-nums ${on ? 'bg-brand font-bold text-onbrand' : mark ? 'font-bold shadow-[inset_0_0_0_2px_var(--color-signal)] hover:bg-brand-soft' : 'hover:bg-brand-soft'}`
   const title = { days: `${MONTHS[month]} ${year}`, months: year, years: `${decade} – ${decade + 11}` }[view]
   const arrow = 'grid size-11 place-items-center rounded-lg hover:bg-brand-soft'
   const offset = (new Date(year, month, 1).getDay() + 6) % 7
@@ -222,8 +229,8 @@ export function parseAmount(value) {
 export const Checkbox = ({ label, checked, onChange }) => (
   <label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
     <span className="relative grid size-7 shrink-0">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer size-7 cursor-pointer appearance-none rounded-md border-[1.5px] border-[#aab5bc] bg-white checked:border-coal checked:bg-coal" />
-      <Check size={20} strokeWidth={3} className="pointer-events-none absolute inset-1 hidden text-white peer-checked:block" aria-hidden />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer size-7 cursor-pointer appearance-none rounded-md border-[1.5px] border-edge bg-surface checked:border-brand checked:bg-brand" />
+      <Check size={20} strokeWidth={3} className="pointer-events-none absolute inset-1 hidden text-onbrand peer-checked:block" aria-hidden />
     </span>
     {label}
   </label>

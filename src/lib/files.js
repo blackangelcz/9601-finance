@@ -27,48 +27,72 @@ export async function readFile(file) {
   return { name: file.name, type: file.type, url: file.size <= MAX_FILE ? await readUrl(file) : null }
 }
 
-export function sampleImage(doc, firmName) {
-  const c = document.createElement('canvas')
+const SHEETS = { invoices: 'Faktúra', receipts: 'Pokladničný doklad', bank: 'Výpis z účtu', payroll: 'Mzdové podklady' }
+const rowTop = (i) => 172 + i * 46
+
+export function layoutOf(doc) {
   const slip = doc.cat === 'receipts'
-  c.width = slip ? 520 : 800
-  c.height = slip ? 720 : 1040
+  const width = slip ? 520 : 800
+  const height = slip ? 720 : 1040
+  const wide = width - 72
+  const total = slip ? 448 : 560
+  const boxes = {
+    cat: [36, 40, 330, 36],
+    name: [36, 84, wide, 50],
+    partner: [36, rowTop(doc.kind === 'out' ? 1 : 0), wide, 40],
+    number: [36, rowTop(2), wide, 40],
+    date: [36, rowTop(3), wide, 40],
+  }
+  if (doc.amount !== null) boxes.amount = [36, total, wide, 54]
+  return { width, height, total, slip, boxes }
+}
+
+export function sampleImage(doc, firmName) {
+  const { width, height, total, slip } = layoutOf(doc)
+  const c = document.createElement('canvas')
+  c.width = width * 2
+  c.height = height * 2
   const g = c.getContext('2d')
-  const font = (size, weight = 400) => { g.font = `${weight} ${size}px "Plus Jakarta Sans Variable", Arial, sans-serif` }
+  g.scale(2, 2)
+  const text = (value, x, y, size, { weight = 400, color = '#14191e', align = 'left', max = width - 96 } = {}) => {
+    g.font = `${weight} ${size}px "Plus Jakarta Sans Variable", Arial, sans-serif`
+    g.fillStyle = color
+    g.textAlign = align
+    g.fillText(value, x, y, max)
+  }
+  const rule = (y, color = '#d3dade') => {
+    g.fillStyle = color
+    g.fillRect(48, y, width - 96, 2)
+  }
+  const grey = '#55616b'
   g.fillStyle = '#fff'
-  g.fillRect(0, 0, c.width, c.height)
+  g.fillRect(0, 0, width, height)
   g.save()
-  g.translate(c.width / 2, c.height / 2)
-  g.rotate(-0.5)
-  g.textAlign = 'center'
-  g.fillStyle = '#edf2ef'
-  font(slip ? 90 : 140, 700)
-  g.fillText('UKÁŽKA', 0, 0)
+  g.translate(width / 2, slip ? 600 : 800)
+  g.rotate(-0.3)
+  text('UKÁŽKA', 0, 0, slip ? 84 : 130, { weight: 700, color: '#eef1f3', align: 'center' })
   g.restore()
-  g.fillStyle = '#17231f'
-  font(slip ? 25 : 34, 700)
-  g.fillText(doc.name, 48, 90, c.width - 96)
-  font(20)
+  text(SHEETS[doc.cat], 48, 65, 20, { weight: 700, color: '#b8441a' })
+  text(doc.name, 48, 119, slip ? 25 : 32, { weight: 700 })
   const rows = [['Vystavil', doc.kind === 'out' ? firmName : doc.partner], ['Odberateľ', doc.kind === 'out' ? doc.partner : firmName], ['Číslo', doc.number], ['Dátum', day(doc.date)]]
   rows.forEach(([label, value], i) => {
-    const y = 160 + i * 48
-    g.fillStyle = '#5a6963'
-    g.fillText(label, 48, y)
-    g.fillStyle = '#17231f'
-    g.fillText(value || '–', 190, y, c.width - 238)
+    text(label, 48, rowTop(i) + 27, 19, { color: grey })
+    text(value || '–', 180, rowTop(i) + 27, 19, { weight: 600, max: width - 228 })
   })
-  g.fillStyle = '#d9e2dd'
-  g.fillRect(48, 350, c.width - 96, 2)
+  rule(368)
   if (doc.amount !== null) {
-    g.fillStyle = '#17231f'
-    font(24, 700)
-    g.fillText('Spolu', 48, 410)
-    g.textAlign = 'right'
-    g.fillText(money(doc.amount), c.width - 48, 410)
-    g.textAlign = 'left'
+    const line = doc.name.replace(/^[^–]*– /, '')
+    text('Položka', 48, 402, 16, { color: grey })
+    text('Spolu', width - 48, 402, 16, { color: grey, align: 'right' })
+    text(line, 48, 434, 19, { max: width - 260 })
+    text(money(doc.amount), width - 48, 434, 19, { align: 'right' })
+    if (!slip) rule(536, '#14191e')
+    text('Na úhradu', 48, total + 36, 24, { weight: 700 })
+    text(money(doc.amount), width - 48, total + 36, 26, { weight: 700, align: 'right' })
+  } else {
+    text('Podrobnosti sú v ukážke vynechané.', 48, 410, 19, { color: grey })
   }
-  g.fillStyle = '#5a6963'
-  font(16)
-  g.fillText('Vymyslený doklad pre ukážku aplikácie 9601.', 48, c.height - 50, c.width - 96)
+  text('Vymyslený doklad pre ukážku aplikácie 9601.', 48, height - 40, 15, { color: grey })
   return c.toDataURL('image/png')
 }
 

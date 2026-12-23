@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Download, FileText, Landmark, Lock, Pencil, QrCode, Receipt, Send, Trash2, Upload, Users } from 'lucide-react'
+import { Camera, Download, FileText, Landmark, Lock, Pencil, Receipt, ScanLine, Send, Trash2, Upload, Users } from 'lucide-react'
 import { actions, now, signed, toast, useStore } from '../lib/store'
 import { CATEGORIES, day, isoDay, money } from '../lib/format'
 import { canPreview, docImage, downloadDoc, readFile } from '../lib/files'
 import { AmountField, DateField, Field, Form, Select, parseAmount } from './fields'
+import { useGlide } from '../lib/motion'
+import Scanner from './Scanner'
 import { Badge, Button, Confirm, Empty, Modal } from './ui'
 
 export const CAT_ICONS = { invoices: FileText, receipts: Receipt, bank: Landmark, payroll: Users }
@@ -16,22 +18,24 @@ export function DocStatus({ doc }) {
 
 export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú žiadne doklady' }) {
   const { firms } = useStore()
+  const rows = [...docs].sort((a, b) => b.date.localeCompare(a.date))
+  const list = useGlide(rows.map((x) => x.id).join())
   if (!docs.length) return <Empty title={empty} />
   return (
-    <ul className="divide-y divide-line">
-      {[...docs].sort((a, b) => b.date.localeCompare(a.date)).map((doc) => {
+    <ul ref={list} className="relative divide-y divide-line">
+      {rows.map((doc) => {
         const date = new Date(doc.date)
         const value = signed(doc)
         return (
-          <li key={doc.id}>
-            <button type="button" onClick={() => onOpen(doc.id)} className="grid w-full grid-cols-[2.75rem_1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3.5 text-left hover:bg-paper sm:grid-cols-[2.75rem_1fr_10.5rem_9rem] sm:px-6">
+          <li key={doc.id} data-id={doc.id} className="bg-surface">
+            <button type="button" data-doc={doc.id} onClick={() => onOpen(doc.id)} className="grid w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3.5 text-left hover:bg-paper sm:grid-cols-[2.75rem_minmax(0,1fr)_10.5rem_9rem] sm:px-6">
               <span className="row-span-2 text-center sm:row-span-1"><span className="block text-2xl font-bold leading-none tabular-nums">{date.getDate()}</span><span className="text-sm text-muted">{date.toLocaleDateString('sk-SK', { month: 'short' })}</span></span>
               <span className="min-w-0">
                 <span className="block truncate font-bold">{doc.name}</span>
-                <span className="block truncate text-[15px] text-muted">{showFirm ? firms.find((x) => x.id === doc.firmId)?.name : doc.partner || CATEGORIES[doc.cat]}</span>
+                <span className="block truncate text-[0.9375rem] text-muted">{showFirm ? firms.find((x) => x.id === doc.firmId)?.name : doc.partner || CATEGORIES[doc.cat]}</span>
               </span>
-              <span className="order-last col-start-2 sm:order-none sm:col-start-auto"><DocStatus doc={doc} /></span>
-              <span className={`text-right text-lg font-bold tabular-nums ${value > 0 ? 'text-ok' : ''}`}>{value === null ? <span className="text-[15px] font-semibold text-muted">{CATEGORIES[doc.cat]}</span> : `${value > 0 ? '+' : ''}${money(value)}`}</span>
+              <span className="order-last col-span-2 col-start-2 sm:order-none sm:col-span-1 sm:col-start-auto"><DocStatus doc={doc} /></span>
+              <span className={`whitespace-nowrap text-right text-lg font-bold tabular-nums ${value > 0 ? 'text-ok' : ''}`}>{value === null ? <span className="text-[0.9375rem] font-semibold text-muted">{CATEGORIES[doc.cat]}</span> : `${value > 0 ? '+' : ''}${money(value)}`}</span>
             </button>
           </li>
         )
@@ -43,41 +47,49 @@ export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú ž
 const CAT_OPTIONS = Object.entries(CATEGORIES)
 const KIND_OPTIONS = [['in', 'Prijatá (platím ja)'], ['out', 'Vystavená (platí mi zákazník)']]
 
-export function DocFields({ value, onChange }) {
+export function DocFields({ value, onChange, linked, fresh = [] }) {
   const put = (key) => (next) => onChange({ ...value, [key]: next })
   const set = (key) => (e) => put(key)(e.target.value)
+  const cell = (key, extra = '') => ({ 'data-key': key, className: `${extra} ${linked === key ? 'linked' : ''} ${fresh.includes(key) ? 'filled' : ''}` })
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Select label="Typ dokladu" value={value.cat} options={CAT_OPTIONS} onChange={put('cat')} />
+      <div {...cell('cat')}><Select label="Typ dokladu" value={value.cat} options={CAT_OPTIONS} onChange={put('cat')} /></div>
       {value.cat === 'invoices' && <Select label="Faktúra je" value={value.kind || 'in'} options={KIND_OPTIONS} onChange={put('kind')} />}
-      <div className="sm:col-span-2"><Field label="Názov"><input className="field" required value={value.name} onChange={set('name')} /></Field></div>
-      <Field label="Obchodný partner"><input className="field" value={value.partner} onChange={set('partner')} /></Field>
-      <Field label="Číslo dokladu"><input className="field" value={value.number} onChange={set('number')} /></Field>
-      <DateField label="Dátum" required value={value.date} onChange={put('date')} />
-      <AmountField label="Suma v EUR" value={value.amount} onChange={put('amount')} />
+      <div {...cell('name', 'sm:col-span-2')}><Field label="Názov"><input className="field" required value={value.name} onChange={set('name')} /></Field></div>
+      <div {...cell('partner')}><Field label="Obchodný partner"><input className="field" value={value.partner} onChange={set('partner')} /></Field></div>
+      <div {...cell('number')}><Field label="Číslo dokladu"><input className="field" value={value.number} onChange={set('number')} /></Field></div>
+      <div {...cell('date')}><DateField label="Dátum" required value={value.date} onChange={put('date')} /></div>
+      <div {...cell('amount')}><AmountField label="Suma v EUR" value={value.amount} onChange={put('amount')} /></div>
     </div>
   )
 }
 
 export const normalize = (v) => ({ ...v, kind: v.cat === 'invoices' ? v.kind || 'in' : null, amount: parseAmount(v.amount) })
 
+const SCANNED = { name: 'Bloček – kancelárske potreby', partner: 'Papiernictvo Ukážka', number: 'B-7780', amount: 24.6 }
+const SCAN_KEYS = ['name', 'partner', 'number', 'date', 'amount']
+
 export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }) {
   const today = isoDay(now(useStore()))
   const blank = { cat, kind: 'in', name: '', partner: '', number: '', date: today, amount: '', file: null }
   const [form, setForm] = useState(null)
   const [scanning, setScanning] = useState(false)
+  const [filled, setFilled] = useState(null)
   const [busy, setBusy] = useState(false)
+  const slip = useMemo(() => ({ ...SCANNED, cat: 'receipts', kind: null, date: today }), [today])
+  const reading = filled !== null && filled < SCAN_KEYS.length
   const pick = useRef(null)
   const camera = useRef(null)
 
   useEffect(() => {
-    if (!scanning) return
+    if (filled === null || filled >= SCAN_KEYS.length) return
     const timer = setTimeout(() => {
-      setScanning(false)
-      setForm({ ...blank, cat: 'receipts', name: 'Bloček – kancelárske potreby', partner: 'Papiernictvo Ukážka', number: 'B-7780', amount: 24.6 })
-    }, 1900)
+      const key = SCAN_KEYS[filled]
+      setForm((x) => ({ ...x, [key]: slip[key] }))
+      setFilled(filled + 1)
+    }, 280)
     return () => clearTimeout(timer)
-  }, [scanning])
+  }, [filled])
 
   const take = async (list) => {
     const files = [...list]
@@ -105,20 +117,16 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
     onClose()
   }
 
+  if (scanning) return <Scanner doc={slip} onClose={() => setScanning(false)} onDone={() => { setScanning(false); setForm({ ...blank, cat: 'receipts', date: '' }); setFilled(0) }} />
+
   return (
-    <Modal title={form ? 'Skontrolujte údaje' : scanning ? 'Skenujem bloček' : 'Nahrať doklad'} onClose={onClose}>
+    <Modal title={form ? 'Skontrolujte údaje' : 'Nahrať doklad'} onClose={onClose}>
       {form ? (
         <Form onSubmit={save} className="grid gap-5">
-          {form.file ? <p className="rounded-lg bg-paper px-3 py-2 text-sm">Súbor: <b className="break-all">{form.file.name}</b></p> : <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand-dark">Údaje sa vyplnili z QR kódu vzorového bločku.</p>}
-          <DocFields value={form} onChange={setForm} />
-          <Button type="submit">Uložiť doklad</Button>
+          {form.file ? <p className="rounded-lg bg-paper px-3 py-2 text-sm">Súbor: <b className="break-all">{form.file.name}</b></p> : <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm " role="status">{reading ? 'Vypĺňam údaje z bločku' : 'Údaje sú vyplnené zo vzorového bločku.'}</p>}
+          <DocFields value={form} onChange={setForm} fresh={filled === null ? [] : SCAN_KEYS.slice(0, filled)} />
+          <Button type="submit" disabled={reading}>Uložiť doklad</Button>
         </Form>
-      ) : scanning ? (
-        <div className="relative mx-auto grid h-72 max-w-60 place-items-center overflow-hidden rounded-xl bg-ink text-white" role="status">
-          <QrCode size={120} strokeWidth={1.2} />
-          <span className="scanline absolute inset-x-4 h-0.5 bg-signal" />
-          <span className="absolute bottom-4 text-sm font-semibold">Čítam QR kód</span>
-        </div>
       ) : (
         <div className="grid gap-3">
           <button type="button" disabled={busy} onClick={() => pick.current.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); take(e.dataTransfer.files) }} className="grid min-h-44 place-items-center rounded-xl border-2 border-dashed border-line bg-paper p-5 text-center hover:border-brand">
@@ -130,7 +138,7 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
           </button>
           <div className="grid gap-3 sm:grid-cols-2">
             <Button variant="plain" icon={Camera} disabled={busy} onClick={() => camera.current.click()}>Odfotiť doklad</Button>
-            <Button variant="plain" icon={QrCode} onClick={() => setScanning(true)}>Skúsiť vzorový bloček</Button>
+            <Button variant="plain" icon={ScanLine} onClick={() => setScanning(true)}>Skúsiť vzorový bloček</Button>
           </div>
           <input ref={pick} type="file" hidden multiple accept="image/*,.pdf,.csv,.xlsx,.xls,.xml" onChange={(e) => take(e.target.files)} />
           <input ref={camera} type="file" hidden accept="image/*" capture="environment" onChange={(e) => take(e.target.files)} />
@@ -145,7 +153,7 @@ export function DocModal({ id, role, onClose }) {
   const doc = state.docs.find((x) => x.id === id)
   const firm = state.firms.find((x) => x.id === doc?.firmId)
   const [form, setForm] = useState(null)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState(null)
   const image = useMemo(() => (doc && canPreview(doc) ? docImage(doc, firm.name) : null), [doc, firm])
   if (!doc) return null
   const admin = role === 'admin'
@@ -165,7 +173,7 @@ export function DocModal({ id, role, onClose }) {
   if (asking) return <Confirm key="ask" title="Odstrániť doklad?" text={`${doc.name} sa natrvalo vymaže.`} action="Odstrániť" onYes={remove} onClose={() => setAsking(false)} />
 
   return (
-    <Modal key="doc" title={form ? 'Upraviť doklad' : doc.name} onClose={onClose} wide={!form}>
+    <Modal key="doc" origin={asking === null ? `[data-doc="${id}"]` : undefined} title={form ? 'Upraviť doklad' : doc.name} onClose={onClose} wide={!form}>
       {form ? (
         <Form onSubmit={save} className="grid gap-5">
           <DocFields value={form} onChange={setForm} />
