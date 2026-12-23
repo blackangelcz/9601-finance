@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --color-paper: #f2f5f3;
+  --color-ink: #17231f;
+  --color-muted: #5a6963;
+  --color-line: #d9e2dd;
+  --color-brand: #0f6b4f;
+  --color-brand-dark: #0a5039;
+  --color-brand-soft: #e0f0e9;
+  --color-late: #a84a14;
+  --color-late-soft: #fbe9dd;
+}
+
+@layer base {
+  html { background: var(--color-paper); }
+  body { color: var(--color-ink); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button, a, input, select, textarea { outline-offset: 2px; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand); }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(23 35 31 / 0.5); }
+}
+
+@utility field {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 9px 12px;
+  font-size: 16px;
+}
+
+@utility ticket-edge {
+  mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
+}
+
+@keyframes scanline { from { top: 6%; } to { top: 92%; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.scanline { animation: scanline 0.8s ease-in-out infinite alternate; }
+.rise { animation: rise 0.25s ease-out; }
