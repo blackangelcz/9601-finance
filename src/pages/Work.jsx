@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Download, Sparkles } from 'lucide-react'
-import { actions, now, queueOf, toast, useStore } from '../lib/store'
+import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react'
+import { actions, now, queueOf, useStore } from '../lib/store'
 import { day, docCount } from '../lib/format'
-import { canPreview, docImage, downloadDoc, isDrawn, layoutOf } from '../lib/files'
+import { canPreview, docImage, isDrawn, layoutOf } from '../lib/files'
 import { Button, PageHead, Panel } from '../components/ui'
 import { Form } from '../components/fields'
-import { DocFields, normalize } from '../components/docs'
+import { DocFields, Downloads, normalize } from '../components/docs'
 
 const LENS = 210
 const ZOOM = 2.2
@@ -129,7 +129,7 @@ function Desk({ doc, firm, open, total }) {
         <DocFields full value={form} onChange={setForm} linked={active} />
         <div className="mt-auto grid gap-3">
           <Button big type="submit" icon={Check} disabled={!!phase} className="w-full">{last ? 'Zaúčtovať a dokončiť' : 'Zaúčtovať a ďalší'}</Button>
-          <Button variant="plain" icon={Download} className="w-full" onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť doklad</Button>
+          <Downloads doc={normalize(form)} firm={firm} />
         </div>
       </Form>
     </div>

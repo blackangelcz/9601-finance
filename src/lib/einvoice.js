@@ -10,7 +10,7 @@ function party(tag, { name, ico, dic, address, vat }) {
 }
 
 export function buildXml(doc, firm) {
-  const partner = { name: doc.partner, ico: doc.partnerIco, vat: false }
+  const partner = { name: doc.partner, ico: doc.partnerIco, vat: doc.kind !== 'out' && doc.rate > 0 }
   const [seller, buyer] = doc.kind === 'out' ? [firm, partner] : [partner, firm]
   const rate = seller.vat ? doc.rate ?? VAT : 0
   const { base: net, vat: tax } = splitVat(doc.amount, rate)

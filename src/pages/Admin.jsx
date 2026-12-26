@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams 
 import { ArrowLeft, ArrowRight, Check, Clock, Copy, Download, FileCode2, FileStack, House, Inbox, LogIn, ListOrdered, MessageSquare, Plug, Plus, RotateCcw, Settings, ShoppingBag, Smartphone, Trash2, TriangleAlert, Undo2, Users, UserX, Wallet } from 'lucide-react'
 import { actions, firmStatus, flowOf, liveFirms, now, ownFirms, queueOf, toast, unpaidLate, useStore } from '../lib/store'
 import { day, dayTime, docCount, fold, maskCard, isoDay, money, monthName, plural } from '../lib/format'
-import { downloadZip } from '../lib/files'
+import { downloadAll } from '../lib/exports'
 import { Badge, Button, Confirm, Empty, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
 import { Field, Form, Select } from '../components/fields'
 import { DocList, DocModal, UploadModal } from '../components/docs'
@@ -274,7 +274,7 @@ function Client() {
     <>
       <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>}>{!firm.closed && <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button>}</PageHead>
       <Panel className="mb-6 p-5 sm:p-7">
-        <div className="mb-6 flex flex-wrap items-center gap-3">{firm.closed ? <Badge>Účet zrušený {day(firm.closed)}, archív</Badge> : <FirmBadge status={firmStatus(state, id)} />}<span className="grow" />{!firm.closed && <><Button variant="dark" icon={LogIn} onClick={() => { actions.enterAs(id); setHelper(id); navigate('/klient') }}>Otvoriť účet klienta</Button><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button></>}<Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
+        <div className="mb-6 flex flex-wrap items-center gap-3">{firm.closed ? <Badge>Účet zrušený {day(firm.closed)}, archív</Badge> : <FirmBadge status={firmStatus(state, id)} />}<span className="grow" />{!firm.closed && <><Button variant="dark" icon={LogIn} onClick={() => { actions.enterAs(id); setHelper(id); navigate('/klient') }}>Otvoriť účet klienta</Button><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button></>}<Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadAll(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
         <dl className="grid gap-4 sm:grid-cols-2 wide:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[0.9375rem] text-muted">{k}</dt><dd className="break-words font-bold">{v}</dd></div>)}</dl>
       </Panel>
       <Tabs value={cat} onChange={setCat} />
@@ -336,7 +336,7 @@ function Docs() {
   const docs = state.docs.filter((x) => x.status !== 'draft' && (cat === 'all' || x.cat === cat) && fold(`${x.name} ${x.partner} ${x.number} ${state.firms.find((f) => f.id === x.firmId)?.name}`).includes(fold(query)))
   return (
     <>
-      <PageHead title="Doklady" text="Od všetkých klientov"><Button variant="plain" icon={FileCode2} onClick={() => navigate('/admin/efaktury')}>e-faktúry</Button><Button icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, '9601-doklady')}>Stiahnuť zobrazené</Button></PageHead>
+      <PageHead title="Doklady" text="Od všetkých klientov"><Button variant="plain" icon={FileCode2} onClick={() => navigate('/admin/efaktury')}>e-faktúry</Button><Button icon={Download} disabled={!docs.length} onClick={() => downloadAll(docs, state.firms, '9601-doklady')}>Stiahnuť zobrazené</Button></PageHead>
       <input className="field mb-3 max-w-md" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Hľadať klienta, partnera alebo číslo" aria-label="Hľadať doklad" />
       <Tabs value={cat} onChange={setCat} />
       <Panel className="overflow-hidden"><DocList docs={docs} onOpen={setOpen} showFirm empty="Žiadny doklad nezodpovedá výberu" /></Panel>

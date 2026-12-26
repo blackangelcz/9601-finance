@@ -6,6 +6,7 @@ import { CATEGORIES, day, isoDay, maskCard, money, splitVat } from '../lib/forma
 import { recognise, samplesFor } from '../lib/recognise'
 import { canPreview, docImage, downloadDoc, readFile, saveAs } from '../lib/files'
 import { readXml, xmlFile } from '../lib/einvoice'
+import { downloadOmega, downloadXml, omegaReady } from '../lib/exports'
 import { programOf, PROGRAMS, RATES } from '../lib/programs'
 import { useHelper } from '../lib/helper'
 import { AmountField, DateField, Field, Form, Select, parseAmount } from './fields'
@@ -205,6 +206,20 @@ const TRACE = {
   in: ['Prijatá cez digitálneho poštára', 'Nahlásená finančnej správe'],
 }
 
+export function Downloads({ doc, firm }) {
+  const options = [
+    ['XML', () => downloadXml(doc, firm)],
+    omegaReady(doc, firm) && ['OMEGA', () => { downloadOmega(doc, firm); toast('V OMEGE otvorte Firma, Import, Import z textového súboru') }],
+    ['Originál', () => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')],
+  ].filter(Boolean)
+  return (
+    <div role="group" aria-label="Stiahnuť doklad" className="rounded-2xl border border-edge p-2">
+      <p className="flex items-center justify-center gap-2 pb-2 pt-1 font-bold"><Download size={20} aria-hidden />Stiahnuť</p>
+      <div className="flex flex-wrap gap-1.5">{options.map(([label, run]) => <button key={label} type="button" aria-label={`Stiahnuť ${label}`} onClick={run} className="min-h-11 flex-1 rounded-full bg-brand-soft px-2 text-[0.9375rem] font-bold hover:bg-brand hover:text-onbrand">{label}</button>)}</div>
+    </div>
+  )
+}
+
 export function DocModal({ id, role, onClose }) {
   const helping = useHelper() && role === 'client'
   const navigate = useNavigate()
@@ -278,8 +293,8 @@ export function DocModal({ id, role, onClose }) {
             <div className="grid gap-2">
               {admin && doc.status === 'sent' && <Button onClick={() => { actions.postDoc(id); toast('Doklad je zaúčtovaný') }}>Označiť ako zaúčtované</Button>}
               {invoice && doc.kind === 'out' && !doc.einvoice && <Button variant={admin && doc.status === 'sent' ? 'plain' : 'primary'} icon={Send} onClick={einvoice}>Poslať ako e-faktúru</Button>}
-              <Button variant="plain" icon={Download} onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť</Button>
-              {invoice && doc.number && doc.amount > 0 && (doc.einvoice || doc.xml || doc.kind === 'out') && <Button variant="plain" icon={FileCode2} onClick={xml}>XML súbor</Button>}
+              {admin ? <Downloads doc={doc} firm={firm} /> : <Button variant="plain" icon={Download} onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť</Button>}
+              {!admin && invoice && doc.number && doc.amount > 0 && (doc.einvoice || doc.xml || doc.kind === 'out') && <Button variant="plain" icon={FileCode2} onClick={xml}>XML súbor</Button>}
               {!helping && <Button variant="plain" icon={MessageSquare} onClick={write}>{admin ? 'Napísať klientovi' : 'Opýtať sa na doklad'}</Button>}
               {edits && <Button variant="plain" icon={Pencil} onClick={() => setForm({ ...doc })}>Upraviť</Button>}
               {admin && doc.removal && <Button variant="plain" icon={Undo2} onClick={() => { actions.keepDoc(id); toast('Doklad zostáva') }}>Ponechať doklad</Button>}
