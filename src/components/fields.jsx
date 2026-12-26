@@ -189,7 +189,7 @@ function Calendar({ value, today, onPick }) {
   )
 }
 
-export function DateField({ label, value, onChange, required }) {
+export function DateField({ label, value, onChange, required, placeholder = '9. 12. 2026' }) {
   const id = useId()
   const today = isoDay(now(useStore()))
   const input = useRef(null)
@@ -209,7 +209,7 @@ export function DateField({ label, value, onChange, required }) {
   return (
     <Field label={label} id={id} value={value}>
       <div ref={anchor} className="relative">
-        <input ref={input} id={id} className="field pr-13" required={required} value={text} onChange={type} onBlur={() => parseDate(text) && setText(day(parseDate(text)))} placeholder="9. 12. 2026" autoComplete="off" />
+        <input ref={input} id={id} className="field pr-13" required={required} value={text} onChange={type} onBlur={() => parseDate(text) && setText(day(parseDate(text)))} placeholder={placeholder} autoComplete="off" />
         <button type="button" popoverTarget={`${id}-calendar`} aria-label={`Otvoriť kalendár: ${label}`} aria-expanded={open} className="absolute inset-y-0.5 right-0.5 grid w-12 place-items-center rounded-md hover:bg-brand-soft"><CalendarDays size={21} aria-hidden /></button>
       </div>
       <div {...popup} id={`${id}-calendar`} role="dialog" aria-label={`Kalendár: ${label}`} className="popup">{open && <Calendar value={value} today={today} onPick={pick} />}</div>

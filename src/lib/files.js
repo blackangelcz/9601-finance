@@ -136,7 +136,7 @@ export const cell = (v) => {
   return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`
 }
 
-export function downloadZip(docs, firms, name, data, more = {}) {
+export function downloadZip(docs, firms, name, data) {
   const files = data ? { 'udaje.json': strToU8(JSON.stringify(data, null, 2)) } : {}
   const lines = [['Klient', 'Typ', 'Názov', 'Partner', 'Číslo', 'Dátum', 'Suma EUR', 'Súbor']]
   docs.forEach((doc) => {
@@ -146,7 +146,6 @@ export function downloadZip(docs, firms, name, data, more = {}) {
     if (available) files[path] = bytes(docUrl(doc, firm))
     lines.push([firm, CATEGORIES[doc.cat], doc.name, doc.partner, doc.number, doc.date, doc.amount === null ? '' : String(doc.amount).replace('.', ','), available ? path : 'súbor nie je uložený'])
   })
-  Object.entries(more).forEach(([path, text]) => { files[path] = strToU8(text) })
   files['zoznam.csv'] = strToU8('\ufeff' + lines.map((x) => x.map(cell).join(';')).join('\r\n'))
   saveBlob(new Blob([zipSync(files)], { type: 'application/zip' }), `${clean(name)}.zip`)
 }

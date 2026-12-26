@@ -6,7 +6,7 @@ import { CATEGORIES, day, isoDay, maskCard, money, splitVat } from '../lib/forma
 import { recognise, samplesFor } from '../lib/recognise'
 import { canPreview, docImage, downloadDoc, readFile, saveAs } from '../lib/files'
 import { readXml, xmlFile } from '../lib/einvoice'
-import { downloadOmega, downloadXml, omegaReady } from '../lib/exports'
+import { downloadPdf } from '../lib/pdf'
 import { programOf, PROGRAMS, RATES } from '../lib/programs'
 import { useHelper } from '../lib/helper'
 import { AmountField, DateField, Field, Form, Select, parseAmount } from './fields'
@@ -208,10 +208,9 @@ const TRACE = {
 
 export function Downloads({ doc, firm }) {
   const options = [
-    ['XML', () => downloadXml(doc, firm)],
-    omegaReady(doc, firm) && ['OMEGA', () => { downloadOmega(doc, firm); toast('V OMEGE otvorte Firma, Import, Import z textového súboru') }],
+    ['PDF', async () => (await downloadPdf(doc, firm.name)) || toast('Z tohto súboru sa PDF vytvoriť nedá. Stiahnite originál.')],
     ['Originál', () => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')],
-  ].filter(Boolean)
+  ]
   return (
     <div role="group" aria-label="Stiahnuť doklad" className="rounded-2xl border border-edge p-2">
       <p className="flex items-center justify-center gap-2 pb-2 pt-1 font-bold"><Download size={20} aria-hidden />Stiahnuť</p>

@@ -13,7 +13,7 @@ const FIRMS = [
 ]
 const OWNERS = { foto: 'javor' }
 const STAFF = ['javor', 'pekaren', 'servis']
-const CARDS = { javor: '4821', foto: '7755', lipka: '3304', servis: '9012' }
+const CARDS = { javor: '4821', foto: '7755', lipka: '3304', servis: '9012', kvety: '6148' }
 
 const HISTORY = [[2150, 1480], [2620, 1710], [1890, 1320], [3140, 1560], [2780, 1930]]
 
@@ -87,15 +87,15 @@ export function createSeed() {
       doc('javor', 'bank', 'Výpis z účtu', 'Vzorová banka', 'V-11', 2, null, { status: 'posted', transferred: true }),
       doc('javor', 'payroll', 'Výplatné pásky', '9601 s. r. o.', 'M-11', 5, null, byAdmin),
       doc('lipka', 'invoices', 'Faktúra – káva', 'Pražiareň Vzor', '77120', 3, 415.2, posted('s1')),
-      doc('lipka', 'receipts', 'Bloček – mlieko', 'Potraviny Ukážka', 'B-101', 6, 28.4, posted('s1')),
+      doc('lipka', 'receipts', 'Bloček – mlieko', 'Potraviny Ukážka', 'B-101', 6, 28.4, { ...posted('s1'), pay: 'card', card: '3304' }),
       doc('lipka', 'bank', 'Výpis z účtu', 'Vzorová banka', 'V-11', 2, null, posted('s1')),
       doc('pekaren', 'invoices', 'Faktúra – múka', 'Mlyn Príklad s. r. o.', '9912', 8, 1240, sent('s2')),
       doc('pekaren', 'payroll', 'Dochádzka', 'Pekáreň Klas s. r. o.', 'D-11', 10, null, sent('s2')),
       doc('elektro', 'invoices', 'Faktúra – káble', 'Elektro Sklad Vzor', '4410', 6, 318.9, sent('s3', true)),
-      doc('elektro', 'receipts', 'Bloček – nafta', 'Čerpacia stanica Ukážka', 'B-900', 11, 62.1, sent('s3', true)),
+      doc('elektro', 'receipts', 'Bloček – nafta', 'Čerpacia stanica Ukážka', 'B-900', 11, 62.1, { ...sent('s3', true), pay: 'cash' }),
       doc('servis', 'invoices', 'Faktúra – brzdové dosky', 'Autodiely Vzor', '20331', 9, 506.7, sent('s4', true)),
       doc('servis', 'bank', 'Výpis z účtu', 'Vzorová banka', 'V-11', 2, null, sent('s4', true)),
-      doc('kvety', 'receipts', 'Bloček – ruže', 'Veľkoobchod Ukážka', 'B-412', 12, 96.3, sent('s5', true)),
+      doc('kvety', 'receipts', 'Bloček – ruže', 'Veľkoobchod Ukážka', 'B-412', 12, 96.3, { ...sent('s5', true), pay: 'card', card: '6148' }),
       doc('javor', 'cash', 'Pokladničný doklad – poštovné', 'Pošta Ukážka', 'P-014', 3, 12.4, { kind: 'in', status: 'posted', transferred: true, pay: 'cash' }),
       doc('javor', 'internal', 'Interný doklad – cestovný príkaz', 'Stolárstvo Javor s. r. o.', 'ID-07', 3, null, { status: 'posted', transferred: true }),
     ],
