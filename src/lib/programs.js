@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate'
 import { CATEGORIES, splitVat } from './format'
 import { cell, clean, saveBlob } from './files'
+import { fitsOmega, omegaFile } from './omega'
 
 export const PROGRAMS = {
   omega: { name: 'OMEGA', use: 'Podvojné účtovníctvo', text: 'Faktúry s DPH, banka, pokladňa a interné doklady.', action: 'Pripraviť pre OMEGU' },
@@ -32,14 +33,23 @@ const HEADS = {
 
 export function downloadImport(s, { program, ids }) {
   const rows = {}
+  const ready = {}
   const push = (firmId, row) => { (rows[firmId] ||= []).push(row) }
   if (program === 'olymp') s.runs.filter((x) => ids.includes(x.id)).forEach((run) => run.rows.forEach((x) => push(run.firmId, [x.name, x.contract, eur(x.pay), x.days, x.holiday, x.sick, eur(x.bonus)])))
-  else s.docs.filter((x) => ids.includes(x.id)).forEach((x) => push(x.firmId, (program === 'omega' ? omegaRow : alfaRow)(x)))
+  else s.docs.filter((x) => ids.includes(x.id)).forEach((x) => {
+    const firm = s.firms.find((f) => f.id === x.firmId)
+    if (program === 'omega' && fitsOmega(x, firm)) (ready[x.firmId] ||= []).push(x)
+    else push(x.firmId, (program === 'omega' ? omegaRow : alfaRow)(x))
+  })
   const files = Object.fromEntries(Object.entries(rows).map(([firmId, list]) => {
     const firm = s.firms.find((x) => x.id === firmId)
     return [`${clean(firm.name)}-${program}-ukazka.csv`, strToU8('\ufeff' + [HEADS[program], ...list].map((x) => x.map(cell).join(';')).join('\r\n'))]
   }))
+  Object.entries(ready).forEach(([firmId, list]) => {
+    const firm = s.firms.find((x) => x.id === firmId)
+    files[`${clean(firm.name)}-omega-import.txt`] = omegaFile(list, firm)
+  })
   if (!Object.keys(files).length) return false
-  saveBlob(new Blob([zipSync(files)], { type: 'application/zip' }), `import-${program}-ukazka.zip`)
+  saveBlob(new Blob([zipSync(files)], { type: 'application/zip' }), `import-${program}.zip`)
   return true
 }

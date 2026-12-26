@@ -27,14 +27,14 @@ export function useGlide(order) {
       last.current = null
       return
     }
-    const rows = new Map([...root.children].filter((el) => el.dataset.id).map((el) => [el.dataset.id, { el, top: el.offsetTop, height: el.offsetHeight }]))
+    const rows = new Map([...root.children].filter((el) => el.dataset.id).map((el) => [el.dataset.id, { el, top: el.offsetTop, left: el.offsetLeft, width: el.offsetWidth, height: el.offsetHeight }]))
     const before = last.current
     const height = root.offsetHeight
     if (before?.root === root && before.order !== order) {
-      rows.forEach(({ el, top }, id) => {
+      rows.forEach(({ el, top, left }, id) => {
         const old = before.rows.get(id)
         if (!old) el.animate([{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE })
-        else if (old.top !== top) el.animate([{ transform: `translateY(${old.top - top}px)` }, { transform: 'none' }], { duration: 380, easing: EASE })
+        else if (old.top !== top || old.left !== left) el.animate([{ transform: `translate(${old.left - left}px, ${old.top - top}px)` }, { transform: 'none' }], { duration: 380, easing: EASE })
       })
       before.rows.forEach((old, id) => {
         if (rows.has(id)) return
@@ -42,7 +42,7 @@ export function useGlide(order) {
         ghost.removeAttribute('data-id')
         ghost.inert = true
         ghost.setAttribute('aria-hidden', 'true')
-        Object.assign(ghost.style, { position: 'absolute', left: 0, right: 0, top: `${old.top}px`, height: `${old.height}px`, transformOrigin: 'top', pointerEvents: 'none' })
+        Object.assign(ghost.style, { position: 'absolute', left: `${old.left}px`, width: `${old.width}px`, top: `${old.top}px`, height: `${old.height}px`, transformOrigin: 'top', pointerEvents: 'none' })
         root.append(ghost)
         ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scaleY(0)' }], { duration: 230, easing: 'ease-out', fill: 'forwards' })
         setTimeout(() => ghost.remove(), 240)

@@ -17,7 +17,7 @@ export default function Connections() {
   const prepare = (program, ids) => {
     if (!downloadImport(state, { program, ids })) return
     actions.transfer(program, ids)
-    toast('Ukážkový súbor na import sa sťahuje')
+    toast('Súbor na import sa sťahuje')
   }
   const again = (entry) => downloadImport(state, entry) || toast('Tieto doklady už v aplikácii nie sú')
   return (
@@ -38,7 +38,7 @@ export default function Connections() {
           </section>
         )
       })}</div>
-      <p className="mt-3 px-1 text-muted">Súbory sú zatiaľ ukážkové. Presný tvar doplníme podľa toho, čo prijme import vo vašej verzii programov.</p>
+      <p className="mt-3 px-1 text-muted">Vystavené faktúry sa do OMEGY dajú naimportovať hneď. Ostatné súbory sú zatiaľ ukážkové, ich tvar doplníme podľa vzoru z vašich programov.</p>
       {state.imports.length > 0 && <><SheetTitle>Pripravené súbory</SheetTitle><Panel><ul className="divide-y divide-line">{state.imports.slice(0, 8).map((x) => <li key={x.id} className="flex items-center gap-4 px-5 py-3.5 sm:px-6"><span className="min-w-0 flex-1"><b className="block text-lg">{PROGRAMS[x.program].name}</b><span className="text-muted">{(x.program === 'olymp' ? runCount : docCount)(x.ids.length)}, {dayTime(x.at)}</span></span><button type="button" aria-label={`Stiahnuť znova: ${PROGRAMS[x.program].name}`} onClick={() => again(x)} className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-brand-soft"><Download size={20} /></button></li>)}</ul></Panel></>}
       <SheetTitle>Ďalšie možnosti</SheetTitle>
       <Panel><ul className="divide-y divide-line">{LINKS.map(([name, text, label]) => <li key={name} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-6"><div className="min-w-56 flex-1"><b className="font-semibold">{name}</b><p className="text-sm text-muted">{text}</p></div><Badge tone={label === 'Dá sa napojiť' ? 'green' : 'grey'}>{label}</Badge></li>)}</ul></Panel>

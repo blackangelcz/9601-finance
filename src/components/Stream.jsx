@@ -142,8 +142,10 @@ export default function Stream({ shape = 'head', fixed }) {
     const view = new IntersectionObserver(([x]) => { seen = x.isIntersecting })
     size.observe(root)
     view.observe(root)
+    window.addEventListener('themepaint', tint)
     frame = requestAnimationFrame(tick)
     return () => {
+      window.removeEventListener('themepaint', tint)
       cancelAnimationFrame(frame)
       size.disconnect()
       view.disconnect()

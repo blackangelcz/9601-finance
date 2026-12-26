@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react'
+
 const WHITE = [255, 255, 255]
 const BLACK = [0, 0, 0]
 
@@ -78,11 +80,19 @@ function paint() {
   sheet.textContent = custom ? `html:root{${css(tokens.day)}}html:root[data-dark]{${css(tokens.dark)}}` : ''
   document.head.append(sheet)
   bar?.setAttribute('content', custom ? toHex(tokens.day.coal) : PRINTED.deep)
+  window.dispatchEvent(new Event('themepaint'))
 }
 
-export function setTheme(theme) {
+function setTheme(theme) {
   base = theme || null
   paint()
+}
+
+export function useTheme(theme) {
+  useLayoutEffect(() => {
+    setTheme(theme)
+    return () => setTheme(null)
+  }, [theme?.id, theme?.deep, theme?.accent])
 }
 
 export function previewTheme(theme) {

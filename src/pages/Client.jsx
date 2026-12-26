@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, CreditCard, Download, FileStack, House, LogOut, MessageSquare, Pencil, Plus, Send, Smartphone, UserRound, Users } from 'lucide-react'
 import { actions, firmStatus, flowOf, now, ownFirms, toast, unpaidLate, useStore } from '../lib/store'
@@ -16,7 +16,7 @@ import OwnData from '../components/OwnData'
 import { BOOKS, booksOf, staffOf } from '../lib/programs'
 import Staff from './Staff'
 import { MoneyHero } from '../components/charts'
-import { setTheme } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import Chat from '../components/Chat'
 import Flip from '../components/Flip'
 import Month from '../components/Month'
@@ -272,7 +272,7 @@ function Account({ firm, onSwitch, onAdd }) {
         <Select label="Overovací kód posielať" value={user.channel} options={channels} onChange={(x) => actions.setChannel(user.id, x)} />
         <p className="self-end text-muted">Pri nečinnosti vás odhlásime po {plural(state.settings.idleMinutes, 'minúte', 'minútach', 'minútach')}.</p>
       </Panel>
-      <Colors user={user} />
+      <Colors value={user.theme} onPick={(x) => actions.setTheme(user.id, x)} />
       <OwnData user={user} /></>}
       <AccessLog firmIds={ownFirms(state, firm).map((x) => x.id)} />
       {!helping && <>
@@ -316,11 +316,7 @@ export default function ClientApp() {
   const { pathname } = useLocation()
   const [adding, setAdding] = useState(false)
   const owner = !helping && !pending && firm ? state.users.find((x) => x.id === firm.owner) : null
-  const theme = owner?.theme
-  useLayoutEffect(() => {
-    setTheme(theme)
-    return () => setTheme(null)
-  }, [theme?.id, theme?.deep, theme?.accent])
+  useTheme(helping ? state.settings.theme : owner?.theme)
   if (!firm || (pending && !helping)) return <Welcome />
   const pick = (x) => {
     if (helping) {

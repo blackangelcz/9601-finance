@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, SlidersHorizontal } from 'lucide-react'
-import { actions, toast } from '../lib/store'
+import { toast } from '../lib/store'
 import { PRESETS, previewTheme, toHex, toRgb } from '../lib/theme'
 import { Button, Panel, SheetTitle } from './ui'
 
@@ -65,8 +65,8 @@ function Mixer({ title, text, value, onChange }) {
   )
 }
 
-export default function Colors({ user }) {
-  const theme = user.theme || PRESETS[0]
+export default function Colors({ value, onPick }) {
+  const theme = value || PRESETS[0]
   const own = theme.id === 'own'
   const [draft, setDraft] = useState(null)
   useEffect(() => previewTheme(draft), [draft])
@@ -75,7 +75,7 @@ export default function Colors({ user }) {
     const apply = () => {
       setDraft(null)
       previewTheme(null)
-      actions.setTheme(user.id, { id, deep, accent })
+      onPick({ id, deep, accent })
     }
     if (document.startViewTransition) document.startViewTransition(apply)
     else apply()

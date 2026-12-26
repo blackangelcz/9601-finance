@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams 
 import { ArrowLeft, ArrowRight, Check, Clock, Copy, Download, FileCode2, FileStack, House, Inbox, LogIn, ListOrdered, MessageSquare, Plug, Plus, RotateCcw, Settings, ShoppingBag, Smartphone, Trash2, TriangleAlert, Undo2, Users, UserX, Wallet } from 'lucide-react'
 import { actions, firmStatus, flowOf, liveFirms, now, ownFirms, queueOf, toast, unpaidLate, useStore } from '../lib/store'
 import { day, dayTime, docCount, fold, maskCard, isoDay, money, monthName, plural } from '../lib/format'
-import { downloadPdfs } from '../lib/pdf'
+import { downloadZip } from '../lib/files'
 import { Badge, Button, Confirm, Empty, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
 import { DateField, Field, Form, Select } from '../components/fields'
 import { DocList, DocModal, UploadModal } from '../components/docs'
@@ -20,6 +20,8 @@ import Work from './Work'
 import { NewOrders, Order, Orders } from './Orders'
 import Connections from './Connections'
 import Payroll, { PayrollAlert } from './Payroll'
+import Colors from '../components/Colors'
+import { useTheme } from '../lib/theme'
 import AccessLog from '../components/AccessLog'
 import { BOOKS, booksOf, programOf, PROGRAMS, staffOf } from '../lib/programs'
 
@@ -274,7 +276,7 @@ function Client() {
     <>
       <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>}>{!firm.closed && <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button>}</PageHead>
       <Panel className="mb-6 p-5 sm:p-7">
-        <div className="mb-6 flex flex-wrap items-center gap-3">{firm.closed ? <Badge>Účet zrušený {day(firm.closed)}, archív</Badge> : <FirmBadge status={firmStatus(state, id)} />}<span className="grow" />{!firm.closed && <><Button variant="dark" icon={LogIn} onClick={() => { actions.enterAs(id); setHelper(id); navigate('/klient') }}>Otvoriť účet klienta</Button><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button></>}<Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => savePdfs(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
+        <div className="mb-6 flex flex-wrap items-center gap-3">{firm.closed ? <Badge>Účet zrušený {day(firm.closed)}, archív</Badge> : <FirmBadge status={firmStatus(state, id)} />}<span className="grow" />{!firm.closed && <><Button variant="dark" icon={LogIn} onClick={() => { actions.enterAs(id); setHelper(id); navigate('/klient') }}>Otvoriť účet klienta</Button><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button></>}<Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
         <dl className="grid gap-4 sm:grid-cols-2 wide:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[0.9375rem] text-muted">{k}</dt><dd className="break-words font-bold">{v}</dd></div>)}</dl>
       </Panel>
       <Tabs value={cat} onChange={setCat} />
@@ -325,21 +327,52 @@ function Einvoices() {
   )
 }
 
-async function savePdfs(...args) {
-  const skipped = await downloadPdfs(...args)
-  if (skipped) toast(`Bez PDF zostalo: ${docCount(skipped)}. Stiahnite ich ako originál.`)
-}
-
 const NO_FILTER = { query: '', from: '', to: '', card: 'all' }
 
-function Docs() {
+function DocFirms() {
   const navigate = useNavigate()
   const state = useStore()
+  const [query, setQuery] = useState('')
+  const [params] = useSearchParams()
+  const linked = state.docs.find((x) => x.id === params.get('doklad'))
+  const firms = state.firms.filter((x) => fold(`${x.name} ${x.ico} ${x.contact}`).includes(fold(query)))
+  const list = useGlide(firms.map((x) => x.id).join())
+  if (linked) return <Navigate to={`/admin/doklady/${linked.firmId}?doklad=${linked.id}`} replace />
+  return (
+    <>
+      <PageHead title="Doklady" text="Vyberte firmu"><Button variant="plain" icon={FileCode2} onClick={() => navigate('/admin/efaktury')}>e-faktúry</Button></PageHead>
+      <input className="field mb-4 max-w-md" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Hľadať podľa mena alebo IČO" aria-label="Hľadať firmu" />
+      {!firms.length && <Panel><Empty title="Žiadna firma nezodpovedá hľadaniu" /></Panel>}
+      <ul ref={list} className="relative grid gap-4 sm:grid-cols-2 wide:grid-cols-3">{firms.map((firm) => {
+        const docs = state.docs.filter((x) => x.firmId === firm.id && x.status !== 'draft')
+        const waiting = docs.filter((x) => x.status === 'sent').length
+        const done = docs.length - waiting
+        const [count, word] = docCount(docs.length).split(' ')
+        return (
+          <li key={firm.id} data-id={firm.id} className="min-w-0">
+            <Link to={`/admin/doklady/${firm.id}`} className="group flex h-full flex-col rounded-xl bg-surface p-5 shadow-[0_1px_2px_rgb(6_31_24/0.12)] transition-shadow hover:shadow-[inset_0_0_0_2px_var(--color-brand)] sm:p-6">
+              <span className="flex items-start justify-between gap-3"><b className="min-w-0 break-words text-lg leading-snug">{firm.name}</b><ArrowRight size={21} className="mt-0.5 shrink-0 text-muted transition-transform group-hover:translate-x-1" aria-hidden /></span>
+              <span className="mb-5 mt-6 flex items-baseline gap-2.5"><span className="text-5xl font-bold tracking-tight tabular-nums">{count}</span><span className="text-lg text-muted">{word}</span></span>
+              <span className="mt-auto block h-2 overflow-hidden rounded-full bg-brand-soft" aria-hidden><span className="block h-full rounded-full bg-brand" style={{ width: `${docs.length ? (done / docs.length) * 100 : 0}%` }} /></span>
+              <span className="mt-3 flex min-h-8 flex-wrap items-center justify-between gap-2"><span className="text-muted">{docs.length ? `Zaúčtované: ${done} z ${docs.length}` : 'Zatiaľ nič neposlali'}</span>{firm.closed ? <Badge>Archív</Badge> : waiting > 0 && <Badge tone="wait">Čaká: {waiting}</Badge>}</span>
+            </Link>
+          </li>
+        )
+      })}</ul>
+    </>
+  )
+}
+
+function FirmDocs() {
+  const { id } = useParams()
+  const state = useStore()
+  const firm = state.firms.find((x) => x.id === id)
   const [cat, setCat] = useState('all')
   const [filter, setFilter] = useState(NO_FILTER)
   const [round, setRound] = useState(0)
   const [params, setParams] = useSearchParams()
-  const open = params.get('doklad')
+  if (!firm) return <Navigate to="/admin/doklady" replace />
+  const open = state.docs.find((x) => x.id === params.get('doklad') && x.firmId === id)?.id
   const set = (key) => (value) => setFilter((x) => ({ ...x, [key]: value }))
   const active = Object.keys(NO_FILTER).some((key) => filter[key] !== NO_FILTER[key])
   const clear = () => {
@@ -347,23 +380,23 @@ function Docs() {
     setRound(round + 1)
   }
   const [from, to] = filter.from && filter.to ? [filter.from, filter.to].sort() : [filter.from, filter.to]
-  const setOpen = (id) => setParams(id ? { doklad: id } : {})
-  const sent = state.docs.filter((x) => x.status !== 'draft')
-  const cards = [...new Set([...state.firms.map((x) => x.card), ...sent.map((x) => x.card)].filter(Boolean))].sort()
-  const cardOptions = [['all', 'Všetky karty'], ...cards.map((x) => [x, `${maskCard(x)}, ${state.firms.find((f) => f.card === x)?.name || 'neznáma karta'}`])]
-  const docs = sent.filter((x) => (cat === 'all' || x.cat === cat) && (!from || x.date >= from) && (!to || x.date <= to) && (filter.card === 'all' || x.card === filter.card) && fold(`${x.name} ${x.partner} ${x.number} ${state.firms.find((f) => f.id === x.firmId)?.name}`).includes(fold(filter.query)))
+  const setOpen = (doc) => setParams(doc ? { doklad: doc } : {})
+  const sent = state.docs.filter((x) => x.firmId === id && x.status !== 'draft')
+  const cards = [...new Set([firm.card, ...sent.map((x) => x.card)].filter(Boolean))].sort()
+  const cardOptions = [['all', 'Všetky karty'], ...cards.map((x) => [x, x === firm.card ? maskCard(x) : `${maskCard(x)}, iná karta`])]
+  const docs = sent.filter((x) => (cat === 'all' || x.cat === cat) && (!from || x.date >= from) && (!to || x.date <= to) && (filter.card === 'all' || x.card === filter.card) && fold(`${x.name} ${x.partner} ${x.number}`).includes(fold(filter.query)))
   return (
     <>
-      <PageHead title="Doklady" text="Od všetkých klientov"><Button variant="plain" icon={FileCode2} onClick={() => navigate('/admin/efaktury')}>e-faktúry</Button><Button icon={Download} disabled={!docs.length} onClick={() => savePdfs(docs, state.firms, '9601-doklady')}>Stiahnuť zobrazené</Button></PageHead>
+      <PageHead title={firm.name} text="Doklady" back={<Link to="/admin/doklady" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Všetky firmy</Link>}><Button icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť zobrazené</Button></PageHead>
       <div key={round} role="search" aria-label="Filter dokladov" className="mb-5 grid items-start gap-3 sm:grid-cols-2 wide:grid-cols-[1.5fr_1.5fr_1fr_1fr]">
-        <Field label="Hľadať doklad"><input className="field" value={filter.query} onChange={(e) => set('query')(e.target.value)} placeholder="Klient, partner alebo číslo" /></Field>
+        <Field label="Hľadať doklad"><input className="field" value={filter.query} onChange={(e) => set('query')(e.target.value)} placeholder="Názov, partner alebo číslo" /></Field>
         <Select label="Firemná karta" value={filter.card} options={cardOptions} onChange={set('card')} />
         <DateField label="Vystavené od" placeholder="Bez obmedzenia" value={filter.from} onChange={set('from')} />
         <DateField label="Vystavené do" placeholder="Bez obmedzenia" value={filter.to} onChange={set('to')} />
       </div>
       <Tabs value={cat} onChange={setCat} />
       {active && <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 px-1"><p role="status" className="font-semibold">Nájdené: {docCount(docs.length)}</p><Button variant="quiet" icon={RotateCcw} onClick={clear}>Zrušiť filtre</Button></div>}
-      <Panel className="overflow-hidden"><DocList docs={docs} onOpen={setOpen} showFirm empty="Žiadny doklad nezodpovedá výberu" /></Panel>
+      <Panel className="overflow-hidden"><DocList docs={docs} onOpen={setOpen} empty={sent.length ? 'Žiadny doklad nezodpovedá výberu' : 'Klient sem zatiaľ nič neposlal'} /></Panel>
       {open && <DocModal id={open} role="admin" onClose={() => setOpen(null)} />}
     </>
   )
@@ -407,6 +440,7 @@ function Options() {
         <Select label="Poplatok za neskorý doklad" value={lateFee} options={FEE_OPTIONS} onChange={(x) => actions.setSettings({ lateFee: x })} />
         <Select label="Odhlásenie klienta pri nečinnosti" value={idleMinutes} options={IDLE_OPTIONS} onChange={(x) => actions.setSettings({ idleMinutes: x })} />
       </Panel>
+      <Colors value={state.settings.theme} onPick={(theme) => actions.setSettings({ theme })} />
       <SheetTitle>Predvádzanie ukážky</SheetTitle>
       <Panel className="p-5 sm:p-6">
         <p className="mb-3 text-muted">Aplikácia sa teraz správa, akoby bolo {day(now(state))}.</p>
@@ -421,6 +455,7 @@ function Options() {
 export default function AdminApp() {
   useEffect(() => setHelper(null), [])
   const state = useStore()
+  useTheme(state.settings.theme)
   const queue = queueOf(state)
   const items = [
     { to: '', label: 'Prehľad', icon: House },
@@ -437,7 +472,8 @@ export default function AdminApp() {
         <Route path="spracovanie/:id" element={<Work />} />
         <Route path="klienti" element={<Clients />} />
         <Route path="klienti/:id" element={<Client />} />
-        <Route path="doklady" element={<Docs />} />
+        <Route path="doklady" element={<DocFirms />} />
+        <Route path="doklady/:id" element={<FirmDocs />} />
         <Route path="efaktury" element={<Einvoices />} />
         <Route path="spravy/:id?" element={<Messages />} />
         <Route path="objednavky" element={<Orders />} />
