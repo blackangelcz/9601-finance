@@ -188,12 +188,12 @@ export function Shell({ base, items, who, menu, banner, notesTo, search, tools, 
   )
 }
 
-export const PageHead = ({ title, text, back, children, hero }) => (
+export const PageHead = ({ title, text, back, children, hero, center }) => (
   <div className={`masthead glow text-white ${hero ? 'lift' : 'mb-6'}`}>
     <Stream />
     <div className={`relative mx-auto max-w-[76rem] px-4 pt-6 xwide:px-0 ${hero ? 'pb-28' : 'pb-8'}`}>
       {back}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className={`flex flex-wrap items-end gap-4 ${center ? 'justify-center text-center' : 'justify-between'}`}>
         <div className="min-w-0">
           <h1 className="text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.75rem]">{String(title).replace('s. r. o.', 's.\u00a0r.\u00a0o.')}</h1>
           {text && <p className="mt-1 text-fog">{text}</p>}

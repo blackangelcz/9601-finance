@@ -197,7 +197,7 @@ function MyOrders({ buyer }) {
   )
 }
 
-const Enter = () => <><PageHead title="Moje objednávky" /><Panel className="max-w-xl p-5 sm:p-8"><Join /></Panel></>
+const Enter = () => <><PageHead center title="Moje objednávky" /><Panel className="mx-auto w-full max-w-xl p-5 sm:p-8"><Join /></Panel></>
 
 export default function Shop() {
   const state = useStore()

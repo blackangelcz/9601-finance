@@ -25,8 +25,8 @@ export default function Withdraw() {
   }
   return (
     <>
-      <PageHead title="Odstúpiť od zmluvy" text="Do 14 dní od objednania, bez uvedenia dôvodu a bez prihlásenia" />
-      <Panel className="max-w-2xl p-5 sm:p-8">
+      <PageHead center title="Odstúpiť od zmluvy" text="Do 14 dní od objednania, bez uvedenia dôvodu a bez prihlásenia" />
+      <Panel className="mx-auto w-full max-w-2xl p-5 sm:p-8">
         {!order && (
           <Form onSubmit={find} className="grid gap-4">
             <Field label="Číslo objednávky"><input className="field" required value={number} onChange={(e) => { setNumber(e.target.value); setError('') }} placeholder={`Napríklad ${now(state).getFullYear()}-001`} /></Field>
