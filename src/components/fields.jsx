@@ -4,10 +4,10 @@ import { now, useStore } from '../lib/store'
 import { day, isoDay } from '../lib/format'
 import { viewScale } from '../lib/view'
 
-function problem({ validity, type, validationMessage }) {
+function problem({ validity, type, validationMessage, dataset }) {
   if (validity.valueMissing) return 'Toto pole treba vyplniť.'
   if (validity.typeMismatch && type === 'email') return 'Zadajte e-mail v tvare meno@firma.sk.'
-  if (validity.patternMismatch) return 'Zadajte sumu, napríklad 24,60.'
+  if (validity.patternMismatch) return dataset.problem || 'Zadajte sumu, napríklad 24,60.'
   return validationMessage
 }
 
@@ -219,6 +219,10 @@ export function DateField({ label, value, onChange, required }) {
 
 export const AmountField = ({ label, value, onChange }) => (
   <Field label={label}><input className="field tabular-nums" inputMode="decimal" autoComplete="off" pattern="[\d\s]*([.,]\d{1,2})?" value={String(value ?? '').replace('.', ',')} onChange={(e) => onChange(e.target.value)} /></Field>
+)
+
+export const DigitsField = ({ label, value, onChange, length, problem, ...props }) => (
+  <Field label={label}><input className="field tabular-nums" inputMode="numeric" autoComplete="off" pattern={`\\d{${length}}`} data-problem={problem} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, length))} {...props} /></Field>
 )
 
 export function parseAmount(value) {

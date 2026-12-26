@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Download } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Download, Sparkles } from 'lucide-react'
 import { actions, now, queueOf, toast, useStore } from '../lib/store'
 import { day, docCount } from '../lib/format'
-import { canPreview, docImage, downloadDoc, layoutOf } from '../lib/files'
+import { canPreview, docImage, downloadDoc, isDrawn, layoutOf } from '../lib/files'
 import { Button, PageHead, Panel } from '../components/ui'
 import { Form } from '../components/fields'
 import { DocFields, normalize } from '../components/docs'
@@ -40,8 +40,8 @@ function Paper({ doc, firm, active, onHover, onPick }) {
   }
   return (
     <div onPointerMove={move} onPointerLeave={() => { setLens(null); onHover(null) }} className="relative">
-      <img src={image} width={doc.file ? undefined : width} height={doc.file ? undefined : height} alt={`Doklad: ${doc.name}`} className="block h-auto max-h-[68dvh] w-auto max-w-full bg-white shadow-lg" />
-      {!doc.file && Object.entries(boxes).map(([key, [x, y, w, h]]) => (
+      <img src={image} width={isDrawn(doc) ? width : undefined} height={isDrawn(doc) ? height : undefined} alt={`Doklad: ${doc.name}`} className="block h-auto max-h-[68dvh] w-auto max-w-full bg-white shadow-lg" />
+      {isDrawn(doc) && Object.entries(boxes).map(([key, [x, y, w, h]]) => (
         <button key={key} type="button" data-region={key} aria-label={`${REGION_NAMES[key]} na doklade`} onPointerEnter={() => onHover(key)} onClick={() => onPick(key)} style={{ left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%`, width: `${(w / width) * 100}%`, height: `${(h / height) * 100}%` }} className={`absolute rounded transition-[background,box-shadow] ${active === key ? 'bg-signal/22 shadow-[0_0_0_2.5px_var(--color-signal)]' : ''}`} />
       ))}
       {lens && <span aria-hidden className="pointer-events-none absolute z-10 hidden rounded-full border-4 border-white bg-white bg-no-repeat shadow-[0_8px_30px_rgb(0_0_0/0.45)] wide:block" style={{ width: LENS, height: LENS, left: lens.x - LENS / 2, top: lens.y - LENS - 18, backgroundImage: `url(${image})`, backgroundSize: `${lens.w * ZOOM}px ${lens.h * ZOOM}px`, backgroundPosition: `${LENS / 2 - 4 - lens.x * ZOOM}px ${LENS / 2 - 4 - lens.y * ZOOM}px` }} />}
@@ -108,14 +108,14 @@ function Desk({ doc, firm, open, total }) {
       <div className="flex flex-col bg-desk p-4 sm:p-6 wide:rounded-bl-xl">
         <div className="mb-6 flex items-center justify-between gap-4 font-bold">
           <span className="flex items-center gap-3">
-            <span ref={tray} className={`relative block h-13 w-10 rounded-t-md bg-[#1f7a50] shadow-[inset_4px_0_6px_rgb(255_255_255/0.15)] ${total > open ? 'bump' : ''}`} aria-hidden><span className="absolute inset-x-1.5 top-2 h-4 rounded-sm bg-white" /><span className="absolute bottom-2 left-1/2 size-3 -translate-x-1/2 rounded-full border-2 border-white" /></span>
+            <span ref={tray} className={`relative block h-13 w-10 rounded-t-md bg-signal shadow-[inset_4px_0_6px_rgb(255_255_255/0.15)] ${total > open ? 'bump' : ''}`} aria-hidden><span className="absolute inset-x-1.5 top-2 h-4 rounded-sm bg-white" /><span className="absolute bottom-2 left-1/2 size-3 -translate-x-1/2 rounded-full border-2 border-white" /></span>
             V šanóne: {total - open} z {total}
           </span>
           <span className="text-right">{last ? 'Posledný doklad' : `Ešte v kôpke: ${open - 1}`}</span>
         </div>
         <div className="grid min-h-72 flex-1 place-items-center pb-3">
           <div className={`relative ${phase === 'gone' ? 'invisible' : ''}`}>
-            {TILTS.slice(0, open - 1).map((x) => <span key={x} aria-hidden className="absolute inset-0 border border-black/10 bg-[#f7f8f8] shadow" style={{ transform: x }} />)}
+            {TILTS.slice(0, open - 1).map((x) => <span key={x} aria-hidden className="absolute inset-0 border border-black/10 bg-[#f6faf6] shadow" style={{ transform: x }} />)}
             <div ref={paper} className="deal relative">
               {canPreview(doc) ? <Paper doc={doc} firm={firm} active={active} onHover={setHover} onPick={pick} /> : <p className="grid h-96 w-72 max-w-full place-items-center break-all bg-white p-5 text-center text-night shadow-lg">{doc.file.name}<br />Náhľad tohto súboru ukážka nezobrazuje.</p>}
               {phase && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="stamp">Zaúčtované<small>{day(now(state))}</small></span></span>}
@@ -125,7 +125,8 @@ function Desk({ doc, firm, open, total }) {
       </div>
       {path && !phase && <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-signal" aria-hidden><path d={path} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg>}
       <Form onSubmit={post} onFocus={(e) => setFocus(keyOf(e))} onPointerOver={(e) => setHover(keyOf(e))} onPointerLeave={() => setHover(null)} className="relative flex flex-col gap-6 p-5 sm:p-7">
-        <DocFields value={form} onChange={setForm} linked={active} />
+        {isDrawn(doc) && <p className="flex items-start gap-3 rounded-lg bg-brand-soft px-4 py-3"><Sparkles size={21} className="mt-0.5 shrink-0" aria-hidden />{doc.xml ? 'Údaje prišli priamo z e-faktúry.' : 'Údaje predvyplnila AI (ukážka). Skontrolujte ich podľa dokladu.'}</p>}
+        <DocFields full value={form} onChange={setForm} linked={active} />
         <div className="mt-auto grid gap-3">
           <Button big type="submit" icon={Check} disabled={!!phase} className="w-full">{last ? 'Zaúčtovať a dokončiť' : 'Zaúčtovať a ďalší'}</Button>
           <Button variant="plain" icon={Download} className="w-full" onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť doklad</Button>

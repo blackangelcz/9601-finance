@@ -13,7 +13,7 @@ export function usePageFade() {
     if (section(before.current) === section(pathname)) return
     before.current = pathname
     if (type !== 'POP') window.scrollTo(0, 0)
-    page.current.querySelectorAll(':scope > .masthead > *, :scope > :not(.masthead)').forEach((el) => el.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 280, easing: 'ease-out' }))
+    page.current.querySelectorAll(':scope > .masthead > :not(.stream), :scope > :not(.masthead)').forEach((el) => el.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 280, easing: 'ease-out' }))
   }, [pathname])
   return page
 }

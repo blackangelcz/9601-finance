@@ -1,22 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
-import { CreditCard, FileStack, House, LogOut, MessageSquare, Plus, Send, Smartphone, UserRound } from 'lucide-react'
-import { actions, firmStatus, flowOf, now, toast, unpaidLate, useStore } from '../lib/store'
-import { CATEGORIES, docCount, fold, money, monthName, plural } from '../lib/format'
-import { REGISTRY } from '../lib/seed'
-import { Badge, Button, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
-import { Checkbox, DateField, Field, Form, Problem } from '../components/fields'
+import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, CreditCard, Download, FileStack, House, LogOut, MessageSquare, Pencil, Plus, Send, Smartphone, UserRound, Users } from 'lucide-react'
+import { actions, firmStatus, flowOf, now, ownFirms, toast, unpaidLate, useStore } from '../lib/store'
+import { CATEGORIES, day, docCount, maskCard, money, monthName, plural } from '../lib/format'
+import { downloadZip } from '../lib/files'
+import { Badge, Button, Empty, Modal, PageHead, Panel, SheetTitle, Shell } from '../components/ui'
+import { Checkbox, DigitsField, Field, Form, Select } from '../components/fields'
+import { CardField, FirmForm, FirmMenu, TypeChoice } from '../components/firm'
+import Idle from '../components/Idle'
+import { setHelper, useHelper } from '../lib/helper'
 import { CAT_ICONS, DocList, DocModal, UploadModal } from '../components/docs'
+import Colors from '../components/Colors'
+import AccessLog from '../components/AccessLog'
+import OwnData from '../components/OwnData'
+import { BOOKS, booksOf, staffOf } from '../lib/programs'
+import Staff from './Staff'
 import { MoneyHero } from '../components/charts'
+import { setTheme } from '../lib/theme'
 import Chat from '../components/Chat'
 import Flip from '../components/Flip'
 import Month from '../components/Month'
+import Welcome from './Welcome'
 
 function Ticket({ status, onClose }) {
   const { sub, ahead, serving } = status
   const working = status.key === 'working'
   return (
-    <div className="ticket print flex h-full flex-col rounded-xl bg-signal text-night">
+    <div className="ticket print flex h-full flex-col rounded-xl bg-signal text-onsignal">
       <div className="px-8 pb-5 pt-6">
         <p className="text-lg font-bold">{working ? 'Práve ste na rade' : 'Prosím počkajte, ste v poradí'}</p>
         <div className="mt-3 flex items-end justify-between gap-4">
@@ -57,6 +67,7 @@ function Steps({ current }) {
 }
 
 function Home({ firm }) {
+  const helping = useHelper()
   const state = useStore()
   const navigate = useNavigate()
   const [upload, setUpload] = useState(false)
@@ -64,7 +75,7 @@ function Home({ firm }) {
   const [pay, setPay] = useState(false)
   const [open, setOpen] = useState(null)
   const docs = state.docs.filter((x) => x.firmId === firm.id)
-  const drafts = docs.filter((x) => x.status === 'draft')
+  const drafts = docs.filter((x) => x.status === 'draft' && !x.removal)
   const status = firmStatus(state, firm.id)
   const unpaid = unpaidLate(state, firm.id)
   const ticket = status.sub?.late && status.key !== 'done'
@@ -106,17 +117,17 @@ function Home({ firm }) {
       {unpaid.length > 0 && lateFee > 0 && (
         <Panel className="mt-4 flex flex-wrap items-center justify-between gap-4 p-5 sm:px-7">
           <div><h2 className="text-lg font-bold">Poplatok za neskoré doklady: {money(unpaid.length * lateFee)}</h2><p className="text-muted">{docCount(unpaid.length)} po {money(lateFee)}</p></div>
-          <Button variant="dark" icon={CreditCard} onClick={() => setPay(true)}>Zaplatiť</Button>
+          {!helping && <Button variant="dark" icon={CreditCard} onClick={() => setPay(true)}>Zaplatiť</Button>}
         </Panel>
       )}
       <div className="grid gap-x-4 wide:grid-cols-[1.7fr_1fr]">
         <div className="min-w-0">
           <SheetTitle>Posledné pohyby</SheetTitle>
-          <Panel className="overflow-hidden"><DocList docs={docs.slice(0, 6)} onOpen={setOpen} /></Panel>
+          <Panel className="overflow-hidden"><DocList docs={[...docs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)} onOpen={setOpen} /></Panel>
           <SheetTitle>Podľa druhu</SheetTitle>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">{Object.entries(CATEGORIES).map(([id, label]) => {
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Object.entries(CATEGORIES).map(([id, label]) => {
             const Icon = CAT_ICONS[id]
-            return <li key={id}><button type="button" onClick={() => navigate(`/klient/doklady?typ=${id}`)} className="w-full rounded-xl bg-surface p-4 text-left shadow-[0_1px_2px_rgb(20_25_30/0.12)] hover:shadow-[inset_0_0_0_2px_var(--color-edge)]"><span className="flex items-center justify-between"><Icon size={25} aria-hidden /><span className="text-3xl font-bold tabular-nums">{docs.filter((x) => x.cat === id).length}</span></span><b className="mt-3 block text-lg">{label}</b></button></li>
+            return <li key={id}><button type="button" onClick={() => navigate(`/klient/doklady?typ=${id}`)} className="w-full rounded-xl bg-surface p-4 text-left shadow-[0_1px_2px_rgb(6_31_24/0.12)] hover:shadow-[inset_0_0_0_2px_var(--color-edge)]"><span className="flex items-center justify-between"><Icon size={25} aria-hidden /><span className="text-3xl font-bold tabular-nums">{docs.filter((x) => x.cat === id).length}</span></span><b className="mt-3 block text-lg">{label}</b></button></li>
           })}</ul>
         </div>
         <div className="min-w-0"><SheetTitle>Kalendár</SheetTitle><Month docs={docs} onOpen={setOpen} /></div>
@@ -137,18 +148,48 @@ function Home({ firm }) {
   )
 }
 
+const PARTS = [
+  ['nahrane', 'Nahrané súbory', 'Čakajú na zaúčtovanie.', 'Všetko nahrané je už zaúčtované'],
+  ['zauctovane', 'Zaúčtované súbory', 'Hotové doklady a súbory od účtovníčky.', 'Zatiaľ tu nie je nič zaúčtované'],
+]
+
 function Docs({ firm }) {
+  const state = useStore()
   const [params, setParams] = useSearchParams()
-  const cat = params.get('typ') || 'all'
+  const cat = CATEGORIES[params.get('typ')] ? params.get('typ') : 'all'
   const [upload, setUpload] = useState(false)
   const [open, setOpen] = useState(null)
-  const docs = useStore().docs.filter((x) => x.firmId === firm.id && (cat === 'all' || x.cat === cat))
+  const all = state.docs.filter((x) => x.firmId === firm.id && (cat === 'all' || x.cat === cat))
+  const parts = { nahrane: all.filter((x) => x.status !== 'posted'), zauctovane: all.filter((x) => x.status === 'posted') }
+  const part = parts[params.get('stav')] ? params.get('stav') : parts.nahrane.length || !parts.zauctovane.length ? 'nahrane' : 'zauctovane'
+  const docs = parts[part]
+  const months = [...new Set(docs.map((x) => x.date.slice(0, 7)))].sort().reverse()
+  const put = (patch) => setParams((x) => {
+    Object.entries(patch).forEach(([key, value]) => (value ? x.set(key, value) : x.delete(key)))
+    return x
+  })
+  const [, title, text, empty] = PARTS.find((x) => x[0] === part)
   return (
     <>
-      <PageHead title="Doklady"><Button icon={Plus} onClick={() => setUpload(true)}>Nahrať doklad</Button></PageHead>
-      <Tabs value={cat} onChange={(id) => setParams(id === 'all' ? {} : { typ: id })} />
-      <Panel className="overflow-hidden"><DocList docs={docs} onOpen={setOpen} /></Panel>
-      {upload && <UploadModal firmId={firm.id} cat={CATEGORIES[cat] ? cat : 'invoices'} onClose={() => setUpload(false)} />}
+      <PageHead title="Doklady" text={firm.name}>
+        <Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-${title}`)}>Stiahnuť zobrazené</Button>
+        <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať doklad</Button>
+      </PageHead>
+      <div className="mb-4 grid grid-cols-2 gap-3">{PARTS.map(([id, label, note]) => (
+        <button key={id} type="button" aria-pressed={part === id} onClick={() => put({ stav: id })} className={`min-w-0 rounded-xl p-4 text-left sm:px-6 ${part === id ? 'bg-brand text-onbrand' : 'bg-surface hover:shadow-[inset_0_0_0_2px_var(--color-edge)]'}`}>
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3"><b className="text-lg leading-tight sm:text-xl">{label}</b><b className="text-2xl tabular-nums sm:text-3xl">{parts[id].length}</b></span>
+          <span className="mt-1 hidden opacity-80 sm:block">{note}</span>
+        </button>
+      ))}</div>
+      <Tabs value={cat} onChange={(id) => put({ typ: id === 'all' ? null : id, stav: params.get('stav') })} />
+      {!docs.length && <Panel><Empty title={cat === 'all' ? empty : `${CATEGORIES[cat]}: zatiaľ nič`}>{part === 'nahrane' ? 'Nový doklad pridáte tlačidlom hore.' : text}</Empty></Panel>}
+      {months.map((x) => (
+        <section key={x} className="mb-6">
+          <h2 className="mb-2 flex items-baseline justify-between gap-3 px-1 text-xl font-bold tracking-tight">{monthName(new Date(`${x}-01T00:00`))}<span className="text-base font-semibold text-muted">{docCount(docs.filter((d) => d.date.startsWith(x)).length)}</span></h2>
+          <Panel className="overflow-hidden"><DocList docs={docs.filter((d) => d.date.startsWith(x))} onOpen={setOpen} /></Panel>
+        </section>
+      ))}
+      {upload && <UploadModal firmId={firm.id} cat={cat === 'all' ? 'invoices' : cat} onClose={() => setUpload(false)} />}
       {open && <DocModal id={open} role="client" onClose={() => setOpen(null)} />}
     </>
   )
@@ -162,138 +203,153 @@ export function Tabs({ value, onChange }) {
   )
 }
 
-function Account({ firm }) {
-  const rows = [['Kontakt', firm.contact], ['IČO', firm.ico], ['DIČ', firm.dic], ['Platiteľ DPH', firm.vat ? 'Áno' : 'Nie'], ['Adresa', firm.address], ['Dátum narodenia', firm.birth], ['E-mail', firm.email], ['Telefón', firm.phone]].filter((x) => x[1])
+function CardModal({ firm, onClose }) {
+  const [card, setCard] = useState(firm.card || '')
+  return (
+    <Modal title={`Karta: ${firm.name}`} onClose={onClose}>
+      <Form className="grid gap-5" onSubmit={() => { actions.setCard(firm.id, card); toast(card ? 'Karta je uložená' : 'Karta je odobraná'); onClose() }}>
+        <CardField value={card} onChange={setCard} />
+        <Button type="submit">Uložiť</Button>
+      </Form>
+    </Modal>
+  )
+}
+
+function FixFirm({ firm, onClose }) {
+  const state = useStore()
+  const taken = state.firms.filter((x) => x.id !== firm.id).map((x) => x.ico)
+  const [form, setForm] = useState({ name: firm.name, contact: firm.contact, ico: firm.ico || '', dic: firm.dic || '', address: firm.address || '', phone: firm.phone || '', vat: !!firm.vat, staff: staffOf(state, firm), books: booksOf(firm) })
+  const text = (key, label, props) => <Field label={label}><input className="field" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} {...props} /></Field>
+  const save = () => {
+    if (form.ico && taken.includes(form.ico)) return toast('Firma s týmto IČO už v aplikácii je')
+    actions.fixFirm(firm.id, form)
+    toast('Údaje klienta sú opravené')
+    onClose()
+  }
+  return (
+    <Modal title="Upraviť údaje klienta" onClose={onClose}>
+      <Form onSubmit={save} className="grid gap-4">
+        {text('name', 'Názov', { required: true })}
+        {text('contact', 'Kontakt', { required: true })}
+        {firm.type !== 'private' && <><div className="grid gap-4 sm:grid-cols-2"><DigitsField label="IČO" required length={8} problem="IČO má 8 číslic." value={form.ico} onChange={(ico) => setForm({ ...form, ico })} />{text('dic', 'DIČ')}</div><Checkbox label="Platiteľ DPH" checked={form.vat} onChange={(vat) => setForm({ ...form, vat })} /><Checkbox label="Má zamestnancov" checked={form.staff} onChange={(staff) => setForm({ ...form, staff })} />{firm.type === 'person' && <Select label="Účtovníctvo" value={form.books} options={BOOKS} onChange={(books) => setForm({ ...form, books })} />}</>}
+        {text('address', 'Adresa')}
+        {text('phone', 'Telefón', { type: 'tel' })}
+        <Button type="submit">Uložiť údaje</Button>
+      </Form>
+    </Modal>
+  )
+}
+
+function Account({ firm, onSwitch, onAdd }) {
+  const helping = useHelper()
+  const [fixing, setFixing] = useState(false)
+  const state = useStore()
+  const [card, setCard] = useState(null)
+  const user = state.users.find((x) => x.id === firm.owner)
+  const channels = [['email', `E-mailom na ${user.email}`], ...(user.phone ? [['sms', `SMS na ${user.phone}`]] : [])]
+  const rows = [['Kontakt', firm.contact], ['IČO', firm.ico], ['DIČ', firm.dic], ['Platiteľ DPH', firm.type === 'private' ? null : firm.vat ? 'Áno' : 'Nie'], ['Účtovníctvo', BOOKS.find((x) => x[0] === booksOf(firm))?.[1]], ['Adresa', firm.address], ['Dátum narodenia', firm.birth && day(firm.birth)], ['E-mail', firm.email], ['Telefón', firm.phone || user.phone]].filter((x) => x[1])
   return (
     <>
-      <PageHead title="Účet" />
+      <PageHead title="Účet" text={user.name} />
       <Panel className="p-5 sm:p-6">
         <h2 className="text-xl font-semibold">{firm.name}</h2>
         <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">{rows.map(([k, v]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl>
+        {helping && <Button variant="plain" icon={Pencil} className="mt-5" onClick={() => setFixing(true)}>Upraviť údaje</Button>}
       </Panel>
-      <Button variant="plain" icon={LogOut} className="mt-4" onClick={actions.logout}>Odhlásiť sa</Button>
+      <SheetTitle>Vaše firmy</SheetTitle>
+      <Panel>
+        <ul className="divide-y divide-line">{ownFirms(state, firm).map((x) => (
+          <li key={x.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-6">
+            <span className="min-w-44 flex-1"><b className="block text-lg">{x.name}</b><span className="text-muted">{x.type === 'private' ? 'Súkromná osoba' : x.card ? `Firemná karta ${maskCard(x.card)}` : 'Bez firemnej karty'}</span></span>
+            {x.type !== 'private' && <Button variant="plain" icon={CreditCard} onClick={() => setCard(x)}>{x.card ? 'Zmeniť kartu' : 'Zadať kartu'}</Button>}
+            {x.id === firm.id ? <Badge tone="green">Otvorená</Badge> : <Button variant="dark" onClick={() => onSwitch(x)}>Prepnúť</Button>}
+          </li>
+        ))}</ul>
+        {!helping && <div className="border-t border-line p-5 sm:px-6"><Button variant="plain" icon={Plus} onClick={onAdd}>Pridať firmu</Button></div>}
+      </Panel>
+      {!helping && <><SheetTitle>Prihlasovanie</SheetTitle>
+      <Panel className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+        <Select label="Overovací kód posielať" value={user.channel} options={channels} onChange={(x) => actions.setChannel(user.id, x)} />
+        <p className="self-end text-muted">Pri nečinnosti vás odhlásime po {plural(state.settings.idleMinutes, 'minúte', 'minútach', 'minútach')}.</p>
+      </Panel>
+      <Colors user={user} />
+      <OwnData user={user} /></>}
+      <AccessLog firmIds={ownFirms(state, firm).map((x) => x.id)} />
+      {!helping && <>
+      <Button variant="plain" icon={LogOut} className="mt-6" onClick={() => actions.logout()}>Odhlásiť sa</Button></>}
+      {fixing && <FixFirm firm={firm} onClose={() => setFixing(false)} />}
+      {card && <CardModal firm={card} onClose={() => setCard(null)} />}
     </>
   )
 }
 
-const TYPES = [
-  ['company', 'Firma', 's. r. o., a. s. a podobne'],
-  ['person', 'Podnikateľ', 'fyzická osoba s IČO'],
-  ['private', 'Súkromná osoba', 'fyzická osoba bez IČO'],
-]
-
-function Register({ code, onBack }) {
+function AddFirm({ owner, onClose }) {
   const [type, setType] = useState(null)
-  const [query, setQuery] = useState('')
-  const [form, setForm] = useState({ name: '', first: '', last: '', birth: '', ico: '', dic: '', address: '', email: '', phone: '', vat: false })
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
-  const found = query.length > 1 ? REGISTRY.filter((x) => fold(`${x.name} ${x.ico}`).includes(fold(query))) : []
-  const submit = (e) => {
-    e.preventDefault()
-    const { first, last, ...data } = form
-    const contact = `${first} ${last}`.trim()
-    actions.register({ ...data, type, contact, name: type === 'private' ? contact : data.name || contact }, code)
-    toast('Účet je vytvorený')
+  const navigate = useNavigate()
+  const save = (data) => {
+    actions.addFirm(owner, data)
+    toast(`Pridaná firma ${data.name}`)
+    onClose()
+    navigate('/klient')
   }
-  if (!type) return (
-    <>
-      <h1 className="text-3xl font-bold">Kto ste?</h1>
-      <div className="mt-6 grid gap-3">{TYPES.map(([id, label, text]) => <button key={id} type="button" onClick={() => setType(id)} className="rounded-lg border-[1.5px] border-edge p-4 text-left hover:border-brand"><b className="block text-lg">{label}</b><span className="text-sm text-muted">{text}</span></button>)}</div>
-      <Button variant="quiet" className="mt-4" onClick={onBack}>Späť</Button>
-    </>
-  )
-  return (
-    <Form onSubmit={submit} className="grid gap-4">
-      <h1 className="text-3xl font-bold">Vaše údaje</h1>
-      {type === 'company' && (
-        <div>
-          <Field label="Nájsť firmu podľa názvu alebo IČO"><input className="field" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Skúste: Breza, Dub, Ořech" /></Field>
-          {found.length > 0 && <ul className="mt-2 divide-y divide-line rounded-xl border border-line">{found.map(({ country, ...x }) => <li key={x.ico}><button type="button" className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-paper" onClick={() => { setForm({ ...form, ...x }); setQuery('') }}><span><b className="block">{x.name}</b><span className="text-sm text-muted">IČO {x.ico}</span></span><Badge>{country}</Badge></button></li>)}</ul>}
-          <p className="mt-1 text-sm text-muted">V ukážke je zoznam vymyslený. Údaje môžete vyplniť aj ručne.</p>
-        </div>
-      )}
-      {type !== 'private' && (
-        <>
-          <Field label={type === 'company' ? 'Názov firmy' : 'Obchodné meno'}><input className="field" required value={form.name} onChange={set('name')} /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="IČO"><input className="field" required inputMode="numeric" value={form.ico} onChange={set('ico')} /></Field>
-            <Field label="DIČ"><input className="field" value={form.dic} onChange={set('dic')} /></Field>
-          </div>
-          <Checkbox label="Platiteľ DPH" checked={form.vat} onChange={(vat) => setForm({ ...form, vat })} />
-        </>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Meno"><input className="field" required value={form.first} onChange={set('first')} /></Field>
-        <Field label="Priezvisko"><input className="field" required value={form.last} onChange={set('last')} /></Field>
-        {type !== 'company' && <DateField label="Dátum narodenia" value={form.birth} onChange={(birth) => setForm({ ...form, birth })} />}
-        <Field label="Telefón"><input className="field" type="tel" value={form.phone} onChange={set('phone')} /></Field>
-      </div>
-      <Field label="Adresa"><input className="field" value={form.address} onChange={set('address')} /></Field>
-      <Field label="E-mail"><input className="field" type="email" required value={form.email} onChange={set('email')} /></Field>
-      <div className="flex gap-2"><Button type="submit">Vytvoriť účet</Button><Button variant="plain" onClick={() => setType(null)}>Späť</Button></div>
-    </Form>
-  )
+  return <Modal title={type ? 'Údaje firmy' : 'Pridať firmu'} onClose={onClose}>{type ? <FirmForm type={type} action="Pridať firmu" onBack={() => setType(null)} onSave={save} /> : <TypeChoice business onPick={setType} />}</Modal>
 }
 
-function Welcome() {
-  const { invites } = useStore()
-  const [params] = useSearchParams()
-  const [code, setCode] = useState(params.get('pozvanka') || '')
-  const [accepted, setAccepted] = useState(false)
-  const [error, setError] = useState('')
-  const check = (e) => {
-    e.preventDefault()
-    const invite = invites.find((x) => x.code === code.trim().toUpperCase())
-    if (!invite) return setError('Tento kód nepoznáme. V ukážke funguje kód UKAZKA.')
-    if (invite.used && invite.code !== 'UKAZKA') return setError('Táto pozvánka už bola použitá.')
-    setAccepted(true)
-  }
-  return (
-    <main className="min-h-dvh bg-coal px-4 py-7">
-      <div className="mx-auto max-w-xl">
-      <Link to="/" className="mb-8 inline-block text-[1.625rem] font-extrabold tracking-tight text-white">9601</Link>
-      <Panel className="p-5 sm:p-8">
-        {accepted ? <Register code={code.trim().toUpperCase()} onBack={() => setAccepted(false)} /> : (
-          <>
-            <h1 className="text-3xl font-bold">Prístup len na pozvánku</h1>
-            <p className="mt-2 text-muted">Kód ste dostali od svojej účtovníčky. Na vyskúšanie použite UKAZKA.</p>
-            <Form onSubmit={check} className="mt-6 grid gap-3">
-              <Field label="Kód pozvánky"><input className="field uppercase" value={code} onChange={(e) => { setCode(e.target.value); setError('') }} required aria-invalid={!!error} /></Field>
-              {error && <Problem>{error}</Problem>}
-              <Button type="submit">Registrovať sa</Button>
-            </Form>
-            <Button variant="plain" className="mt-3 w-full" onClick={() => actions.login('javor')}>Otvoriť ukážkový účet</Button>
-          </>
-        )}
-      </Panel>
-      </div>
-    </main>
-  )
-}
+const Helping = ({ firm }) => (
+  <div className="sticky top-0 z-30 bg-signal text-onsignal">
+    <div className="mx-auto flex max-w-[76rem] flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-2 xwide:px-0">
+      <p className="min-w-0 flex-1 basis-40 leading-snug"><b className="block">Ste v účte klienta {firm.name}</b><span className="hidden wide:block">Môžete všetko opraviť, klient to uvidí v oznámeniach.</span></p>
+      <Link to={`/admin/klienti/${firm.id}`} onClick={() => setHelper(null)} className="flex min-h-11 items-center gap-2 rounded-lg bg-night px-4 font-bold text-white hover:bg-coal-2"><ArrowLeft size={19} aria-hidden />Späť do adminu</Link>
+    </div>
+  </div>
+)
 
 export default function ClientApp() {
   const state = useStore()
   const [params] = useSearchParams()
-  const firm = state.firms.find((x) => x.id === state.session)
+  const helperId = useHelper()
+  const helping = state.firms.find((x) => x.id === helperId)
+  const firm = helping || state.firms.find((x) => x.id === state.session && !x.closed)
   const invite = params.get('pozvanka')
   const pending = invite && state.invites.some((x) => x.code === invite && !x.used)
-  if (!firm || pending) return <Welcome />
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [adding, setAdding] = useState(false)
+  const owner = !helping && !pending && firm ? state.users.find((x) => x.id === firm.owner) : null
+  const theme = owner?.theme
+  useLayoutEffect(() => {
+    setTheme(theme)
+    return () => setTheme(null)
+  }, [theme?.id, theme?.deep, theme?.accent])
+  if (!firm || (pending && !helping)) return <Welcome />
+  const pick = (x) => {
+    if (helping) {
+      actions.enterAs(x.id)
+      setHelper(x.id)
+    } else actions.login(x.id)
+    navigate(pathname)
+    toast(`Otvorená firma: ${x.name}`)
+  }
   const unread = state.messages.filter((x) => x.firmId === firm.id && x.from === 'admin' && !x.read).length
   const items = [
     { to: '', label: 'Prehľad', icon: House },
     { to: '/doklady', label: 'Doklady', icon: FileStack },
-    { to: '/spravy', label: 'Správy', icon: MessageSquare, count: unread },
+    ...(staffOf(state, firm) ? [{ to: '/zamestnanci', label: 'Zamestnanci', short: 'Mzdy', icon: Users }] : []),
+    { to: '/spravy', label: 'Správy', icon: MessageSquare, count: helping ? 0 : unread },
     { to: '/ucet', label: 'Účet', icon: UserRound },
   ]
   return (
-    <Shell base="/klient" items={items} who={firm.name} notesTo={firm.id}>
-      <Routes>
+    <Shell base="/klient" items={items} menu={<FirmMenu firm={firm} onPick={pick} onAdd={helping ? null : () => setAdding(true)} />} banner={helping && <Helping firm={firm} />} notesTo={helping ? null : firm.id}>
+      <Routes key={firm.id}>
         <Route index element={<Home firm={firm} />} />
         <Route path="doklady" element={<Docs firm={firm} />} />
-        <Route path="spravy" element={<><PageHead title="Správy" text="Priama komunikácia s účtovníčkou" /><Panel><Chat firmId={firm.id} me="client" /></Panel></>} />
-        <Route path="ucet" element={<Account firm={firm} />} />
+        {staffOf(state, firm) && <Route path="zamestnanci" element={<Staff firm={firm} />} />}
+        <Route path="spravy" element={<><PageHead title="Správy" text={`${firm.name}, priamo s účtovníčkou`} /><Panel><Chat firmId={firm.id} me="client" /></Panel></>} />
+        <Route path="ucet" element={<Account firm={firm} onSwitch={pick} onAdd={() => setAdding(true)} />} />
         <Route path="*" element={<Navigate to="/klient" replace />} />
       </Routes>
+      {adding && <AddFirm owner={firm.owner} onClose={() => setAdding(false)} />}
+      {!helping && <Idle minutes={state.settings.idleMinutes} />}
     </Shell>
   )
 }

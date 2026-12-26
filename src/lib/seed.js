@@ -1,3 +1,7 @@
+import { isoDay } from './format'
+import { LEGAL_VERSION } from './legal'
+import { contractName, countRow, workDaysOf } from './payroll'
+
 const FIRMS = [
   ['javor', 'Stolárstvo Javor s. r. o.', 'company', 'Martin Ukážkový', '99000001'],
   ['lipka', 'Kaviareň Lipka s. r. o.', 'company', 'Jana Vzorová', '99000002'],
@@ -5,16 +9,21 @@ const FIRMS = [
   ['servis', 'Autoservis Ukážka s. r. o.', 'company', 'Tomáš Príklad', '99000004'],
   ['kvety', 'Kvety Nela', 'person', 'Nela Skúšobná', '99000005'],
   ['pekaren', 'Pekáreň Klas s. r. o.', 'company', 'Eva Ukážková', '99000006'],
-  ['foto', 'Ateliér Svetlo', 'person', 'Adam Príkladný', '99000007'],
+  ['foto', 'Ateliér Svetlo', 'person', 'Martin Ukážkový', '99000007'],
 ]
+const OWNERS = { foto: 'javor' }
+const STAFF = ['javor', 'pekaren', 'servis']
+const CARDS = { javor: '4821', foto: '7755', lipka: '3304', servis: '9012' }
 
 const HISTORY = [[2150, 1480], [2620, 1710], [1890, 1320], [3140, 1560], [2780, 1930]]
 
 export const REGISTRY = [
-  { name: 'Záhrady Breza s. r. o.', ico: '99000101', dic: '9900000101', address: 'Vzorová 12, 010 01 Žilina', country: 'SK' },
-  { name: 'Stavby Dub s. r. o.', ico: '99000102', dic: '9900000102', address: 'Ukážková 5, 811 01 Bratislava', country: 'SK' },
-  { name: 'Reštaurácia Smrek s. r. o.', ico: '99000103', dic: '9900000103', address: 'Skúšobná 8, 040 01 Košice', country: 'SK' },
-  { name: 'Truhlářství Ořech s. r. o.', ico: '99000104', dic: 'CZ99000104', address: 'Příkladná 3, 702 00 Ostrava', country: 'CZ' },
+  { type: 'company', name: 'Záhrady Breza s. r. o.', ico: '99000101', dic: '9900000101', address: 'Vzorová 12, 010 01 Žilina', country: 'SK' },
+  { type: 'company', name: 'Stavby Dub s. r. o.', ico: '99000102', dic: '9900000102', address: 'Ukážková 5, 811 01 Bratislava', country: 'SK' },
+  { type: 'company', name: 'Reštaurácia Smrek s. r. o.', ico: '99000103', dic: '9900000103', address: 'Skúšobná 8, 040 01 Košice', country: 'SK' },
+  { type: 'company', name: 'Truhlářství Ořech s. r. o.', ico: '99000104', dic: 'CZ99000104', address: 'Příkladná 3, 702 00 Ostrava', country: 'CZ' },
+  { type: 'person', name: 'Ján Vzorný – maliar', first: 'Ján', last: 'Vzorný', ico: '99000105', dic: '9900000105', address: 'Farebná 2, 036 01 Martin', country: 'SK' },
+  { type: 'person', name: 'Lucia Príkladná – kaderníctvo', first: 'Lucia', last: 'Príkladná', ico: '99000106', dic: '9900000106', address: 'Vzorová 21, 949 01 Nitra', country: 'SK' },
 ]
 
 export function createSeed() {
@@ -25,22 +34,43 @@ export function createSeed() {
   const date = (d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
   const period = date(1).slice(0, 7)
   let n = 0
+  const invoice = (number, d) => ({ partnerIco: `990002${String(d).padStart(2, '0')}`, vs: number.replace(/\D/g, ''), supply: date(d), due: isoDay(new Date(y, m, d + 14)), rate: 23 })
   const doc = (firmId, cat, name, partner, number, d, amount, extra = {}) => ({
     id: `d${++n}`, firmId, cat, kind: cat === 'invoices' ? 'in' : null, name, partner, number, date: date(d), amount,
-    status: 'draft', by: 'client', subId: null, late: false, feePaid: false, file: null, einvoice: false, transferred: false, at: at(d), ...extra,
+    status: 'draft', by: 'client', subId: null, late: false, feePaid: false, file: null, pay: null, card: '', removal: null, einvoice: false, transferred: false, at: at(d), ...(cat === 'invoices' ? invoice(number, d) : {}), ...extra,
   })
   const sent = (subId, late = false) => ({ status: 'sent', subId, late })
   const posted = (subId, extra = {}) => ({ status: 'posted', subId, transferred: true, ...extra })
+  const last = isoDay(new Date(y, m - 1, 1)).slice(0, 7)
+  const consent = { version: LEGAL_VERSION, at: new Date(y, m - 2, 6, 10, 15).toISOString() }
+  const employees = [
+    ['e1', 'javor', 'Karol Vzorný', 'full', 1450, `${y - 3}-04-01`],
+    ['e2', 'javor', 'Miroslava Skúšobná', 'part', 720, `${y - 1}-09-01`],
+    ['e3', 'pekaren', 'Dana Príkladná', 'full', 1280, `${y - 5}-01-01`],
+    ['e4', 'pekaren', 'Juraj Vzorový', 'full', 1310, `${y - 2}-06-01`],
+    ['e5', 'pekaren', 'Iveta Ukážková', 'deal', 340, `${y - 1}-10-01`],
+    ['e6', 'servis', 'Róbert Vzorný', 'full', 1390, `${y - 4}-02-01`],
+    ['e7', 'servis', 'Adam Skúšobný', 'full', 1250, isoDay(new Date(y, m, Math.max(18, real.getDate()) + 3))],
+  ].map(([id, firmId, name, contract, pay, start], i) => ({ id, firmId, name, contract, pay, start, end: null, status: id === 'e7' ? 'new' : 'active', birth: `000000/000${i + 1}`, iban: `SK00 0000 0000 0000 0000 000${i + 1}` }))
+  const run = (id, firmId, month, status, inputs) => {
+    const rows = employees.filter((x) => x.firmId === firmId && x.start.slice(0, 7) <= month).map((x, i) => {
+      const [holiday, sick, bonus] = inputs[i]
+      return { employeeId: x.id, name: x.name, contract: contractName(x.contract), pay: x.pay, work: workDaysOf(month), days: workDaysOf(month) - holiday - sick, holiday, sick, bonus }
+    })
+    return { id, firmId, period: month, status, exported: status === 'done', at: at(12, 9, 30), rows: status === 'done' ? rows.map(countRow) : rows }
+  }
   const byAdmin = { by: 'admin', status: 'posted' }
 
   return {
-    version: 2,
+    version: 3,
     seq: 1000,
     session: 'javor',
-    settings: { deadlineDay: 15, lateFee: 0.1, simDay: real.getDate() < 18 ? 18 : null },
+    left: null,
+    settings: { deadlineDay: 15, lateFee: 0.1, idleMinutes: 15, simDay: real.getDate() < 18 ? 18 : null },
+    users: FIRMS.filter(([id]) => !OWNERS[id]).map(([id, , , contact], i) => ({ id: `u-${id}`, name: contact, email: `${id}@example.com`, phone: `+421 000 000 00${i + 1}`, channel: 'email', consent })),
     firms: FIRMS.map(([id, name, type, contact, ico], i) => ({
-      id, name, type, contact, ico, dic: `99${ico}`, email: `${id}@example.com`, phone: '',
-      address: `Vzorová ${i + 1}, 010 01 Žilina`, vat: i % 2 === 0,
+      id, name, type, contact, ico, dic: `99${ico}`, owner: `u-${OWNERS[id] || id}`, card: CARDS[id] || '', email: `${OWNERS[id] || id}@example.com`, phone: '',
+      address: `Vzorová ${i + 1}, 010 01 Žilina`, vat: i % 2 === 0, books: type === 'company' ? 'double' : 'single', staff: STAFF.includes(id),
       history: HISTORY.map(([income, expense]) => ({ income: Math.round(income * (1 + i * 0.17)), expense: Math.round(expense * (1 + ((i * 3) % 7) * 0.12)) })),
     })),
     subs: [
@@ -53,7 +83,7 @@ export function createSeed() {
     docs: [
       doc('javor', 'invoices', 'Faktúra – rezivo', 'Drevo Vzor s. r. o.', '2026118', 4, 842.4),
       doc('javor', 'invoices', 'Faktúra – kuchynská linka', 'Dom Ukážka s. r. o.', 'FV-041', 7, 2380, { kind: 'out' }),
-      doc('javor', 'receipts', 'Bloček – spojovací materiál', 'Železiarstvo Ukážka', 'B-5521', 9, 37.85),
+      doc('javor', 'receipts', 'Bloček – spojovací materiál', 'Železiarstvo Ukážka', 'B-5521', 9, 37.85, { pay: 'card', card: '4821' }),
       doc('javor', 'bank', 'Výpis z účtu', 'Vzorová banka', 'V-11', 2, null, { status: 'posted', transferred: true }),
       doc('javor', 'payroll', 'Výplatné pásky', '9601 s. r. o.', 'M-11', 5, null, byAdmin),
       doc('lipka', 'invoices', 'Faktúra – káva', 'Pražiareň Vzor', '77120', 3, 415.2, posted('s1')),
@@ -66,7 +96,17 @@ export function createSeed() {
       doc('servis', 'invoices', 'Faktúra – brzdové dosky', 'Autodiely Vzor', '20331', 9, 506.7, sent('s4', true)),
       doc('servis', 'bank', 'Výpis z účtu', 'Vzorová banka', 'V-11', 2, null, sent('s4', true)),
       doc('kvety', 'receipts', 'Bloček – ruže', 'Veľkoobchod Ukážka', 'B-412', 12, 96.3, sent('s5', true)),
+      doc('javor', 'cash', 'Pokladničný doklad – poštovné', 'Pošta Ukážka', 'P-014', 3, 12.4, { kind: 'in', status: 'posted', transferred: true, pay: 'cash' }),
+      doc('javor', 'internal', 'Interný doklad – cestovný príkaz', 'Stolárstvo Javor s. r. o.', 'ID-07', 3, null, { status: 'posted', transferred: true }),
     ],
+    employees,
+    runs: [
+      run('r1', 'javor', last, 'done', [[2, 0, 100], [0, 1, 0]]),
+      run('r2', 'pekaren', last, 'done', [[0, 0, 0], [1, 0, 50], [0, 0, 0]]),
+      run('r3', 'pekaren', period, 'sent', [[3, 0, 80], [0, 2, 0], [0, 0, 0]]),
+    ],
+    imports: [],
+    access: [{ id: 'a1', firmId: 'javor', who: 'admin', text: 'Výplatné pásky', at: at(5, 14, 20) }],
     messages: [
       { id: 'm1', firmId: 'javor', from: 'admin', text: 'Dobrý deň, chýbajú mi ešte faktúry za tento mesiac. Pošlete ich, prosím?', at: at(16, 11), read: false },
       { id: 'm2', firmId: 'pekaren', from: 'client', text: 'Dobrý deň, dochádzku som nahrala. Je to takto v poriadku?', at: at(13, 16, 45), read: false },
@@ -77,5 +117,13 @@ export function createSeed() {
     ],
     invites: [{ code: 'UKAZKA', email: 'novy.klient@example.com', used: false }],
     outbox: [],
+    prices: {},
+    cart: { items: {}, express: false, note: '' },
+    buyer: null,
+    buyers: [{ id: 'b1', name: 'Zuzana Vzorová', email: 'zuzana@example.com', phone: '+421 000 000 099', channel: 'email', consent, firm: { type: 'private', name: 'Zuzana Vzorová', address: 'Ukážková 14, 010 01 Žilina' } }],
+    orders: [{
+      id: 'o1', number: `${y}-001`, buyerId: 'b1', at: at(14, 18, 20), due: at(21), status: 'new', express: false, early: true, note: 'Mala som dvoch zamestnávateľov.', total: 55, files: [],
+      lines: [{ id: 'tax-employee', name: 'Daňové priznanie zamestnanca', unit: null, count: 1, price: 35, extras: [['Príjem z prenájmu', 20]], total: 55 }],
+    }],
   }
 }

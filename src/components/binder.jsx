@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Check, Clock, TriangleAlert } from 'lucide-react'
 
 const LOOKS = {
-  done: ['bg-[#1f7a50] text-white', 'Hotovo', Check],
-  wait: ['bg-[#f0b429] text-night', 'Čaká', Clock],
-  missing: ['bg-[#b8323f] text-white', 'Chýba', TriangleAlert],
+  done: ['bg-signal text-onsignal', 'Hotovo', Check],
+  wait: ['bg-mint text-night', 'Čaká', Clock],
+  missing: ['bg-expense text-night', 'Chýba', TriangleAlert],
 }
 
 const seen = new Map()
@@ -21,7 +21,7 @@ export function Binder({ id, name, look, total, posted }) {
   return (
     <span className="binder block pt-5">
       <span className="flex h-4 items-end justify-center gap-[3px] px-4" aria-hidden>
-        {Array.from({ length: sheets }, (_, i) => <span key={i} className="w-1 rounded-t-sm bg-[#dde3e7] shadow-[0_0_0_1px_rgb(20_25_30/0.35)]" style={{ height: `${10 + ((i * 5) % 7)}px` }} />)}
+        {Array.from({ length: sheets }, (_, i) => <span key={i} className="w-1 rounded-t-sm bg-line shadow-[0_0_0_1px_var(--color-edge)]" style={{ height: `${10 + ((i * 5) % 7)}px` }} />)}
       </span>
       <span className={`relative flex h-60 transition-colors duration-900 flex-col overflow-hidden rounded-t-lg p-3 shadow-[inset_6px_0_10px_rgb(255_255_255/0.14),inset_-8px_0_12px_rgb(0_0_0/0.18)] ${color}`}>
         <span className="flex min-h-26 items-center justify-center rounded bg-white px-1 py-2 text-center text-[min(0.9375rem,4vw)] font-bold leading-tight text-night [overflow-wrap:anywhere]">{name.replaceAll('s. r. o.', 's.\u00a0r.\u00a0o.')}</span>

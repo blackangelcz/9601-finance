@@ -14,11 +14,12 @@ export default function NavLine({ className }) {
     place()
     const watcher = new ResizeObserver(place)
     watcher.observe(el.parentElement)
+    el.parentElement.querySelectorAll('a').forEach((x) => watcher.observe(x))
     const frame = requestAnimationFrame(() => { el.dataset.ready = '' })
     return () => {
       watcher.disconnect()
       cancelAnimationFrame(frame)
     }
   }, [pathname])
-  return <span ref={line} aria-hidden className={`nav-line absolute h-1 bg-signal ${className}`} />
+  return <span ref={line} aria-hidden className={`nav-line absolute h-1 bg-mint ${className}`} />
 }

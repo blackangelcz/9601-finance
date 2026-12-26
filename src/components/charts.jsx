@@ -62,7 +62,7 @@ export function ArrivalChart({ counts, deadline }) {
           <div className="absolute inset-0 flex">
             {counts.map((n, i) => (
               <div key={i} tabIndex={n ? 0 : undefined} role={n ? 'img' : undefined} aria-label={n ? `${i + 1}. deň: ${n}` : undefined} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(null)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} className="relative flex flex-1 items-end justify-center px-px">
-                {n > 0 && <span className={`grow bar w-full max-w-4 rounded-t ${active === i ? 'bg-[#6aa6ee]' : 'bg-income'}`} style={{ height: `${(n / top) * 100}%` }} />}
+                {n > 0 && <span className={`grow bar w-full max-w-4 rounded-t ${active === i ? 'bg-mint' : 'bg-income'}`} style={{ height: `${(n / top) * 100}%` }} />}
                 {n > 0 && active !== i && <span className="absolute text-sm font-bold tabular-nums" style={{ bottom: `calc(${(n / top) * 100}% + 2px)` }}>{n}</span>}
                 {active === i && n > 0 && <Tip><b>{docCount(n)}</b>, {i + 1}. deň</Tip>}
               </div>

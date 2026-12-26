@@ -6,7 +6,7 @@ import { day, fold, money } from '../lib/format'
 import { Badge } from './ui'
 import { DocStatus } from './docs'
 
-const PAGES = [['Prehľad', ''], ['Poradovník', '/poradovnik'], ['Klienti', '/klienti'], ['Doklady', '/doklady'], ['Správy', '/spravy'], ['Prepojenia', '/prepojenia'], ['Nastavenia', '/nastavenia']]
+const PAGES = [['Prehľad', ''], ['Poradovník', '/poradovnik'], ['Klienti', '/klienti'], ['Doklady', '/doklady'], ['Správy', '/spravy'], ['e-faktúry', '/efaktury'], ['Objednávky služieb', '/objednavky'], ['Mzdy a zamestnanci', '/mzdy'], ['Prepojenia', '/prepojenia'], ['Nastavenia', '/nastavenia']]
 const digits = (s) => String(s).replace(/\s/g, '').replace(',', '.')
 
 function find(state, query) {

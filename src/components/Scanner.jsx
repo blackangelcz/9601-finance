@@ -31,7 +31,7 @@ export default function Scanner({ doc, onDone, onClose }) {
           <div className="relative aspect-[520/720] h-full max-h-[34rem] max-w-full">
             <img src={image} alt="Vzorový bloček" className="absolute inset-0 size-full shadow-[0_24px_50px_rgb(0_0_0/0.55)] transition-[rotate] duration-500" style={{ rotate: straight ? '0deg' : '-6deg' }} />
             <div className={`frame absolute ${stage === 'seek' ? 'seeking' : 'locked'}`} style={{ inset: stage === 'seek' ? '9% -7% -4% 11%' : '-10px', rotate: stage === 'seek' ? '3deg' : straight ? '0deg' : '-6deg' }} aria-hidden>{CORNERS.map((x) => <i key={x} className={x} />)}</div>
-            {straight && <span className="scanline absolute inset-x-2 h-1 rounded bg-[#49e09a]" aria-hidden />}
+            {straight && <span className="scanline absolute inset-x-2 h-1 rounded bg-mint" aria-hidden />}
           </div>
         </div>
         <footer className="grid justify-items-center gap-3 bg-black/45 px-4 pb-6 pt-4">

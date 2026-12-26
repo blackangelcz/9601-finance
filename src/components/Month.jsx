@@ -29,7 +29,7 @@ export default function Month({ docs, onOpen }) {
           const Tag = count ? 'button' : 'span'
           const label = [`${n}.`, count && docCount(count), isDeadline && 'termín', isToday && 'dnes'].filter(Boolean).join(', ')
           return (
-            <Tag key={n} {...(count ? { type: 'button', 'aria-pressed': picked === n, onClick: () => setPicked(picked === n ? null : n) } : {})} aria-label={label} style={i ? undefined : { gridColumnStart: offset + 1 }} className={`relative grid min-h-12 content-center justify-items-center rounded-lg leading-tight ${isDeadline ? 'bg-signal font-bold text-night' : picked === n ? 'bg-brand font-bold text-onbrand' : count ? 'bg-brand-soft font-bold hover:shadow-[inset_0_0_0_2px_var(--color-edge)]' : n < today.getDate() ? 'text-muted' : ''} ${isToday ? 'shadow-[inset_0_0_0_2px_var(--color-ink)]' : ''}`}>
+            <Tag key={n} {...(count ? { type: 'button', 'aria-pressed': picked === n, onClick: () => setPicked(picked === n ? null : n) } : {})} aria-label={label} style={i ? undefined : { gridColumnStart: offset + 1 }} className={`relative grid min-h-12 content-center justify-items-center rounded-lg leading-tight ${isDeadline ? 'bg-signal font-bold text-onsignal' : picked === n ? 'bg-brand font-bold text-onbrand' : count ? 'bg-brand-soft font-bold hover:shadow-[inset_0_0_0_2px_var(--color-edge)]' : n < today.getDate() ? 'text-muted' : ''} ${isToday ? 'shadow-[inset_0_0_0_2px_var(--color-ink)]' : ''}`}>
               {n}
               {count > 0 && <span className="mt-0.5 flex gap-0.5" aria-hidden>{Array.from({ length: Math.min(count, 4) }, (_, x) => <span key={x} className="size-1.5 rounded-full bg-current" />)}</span>}
             </Tag>

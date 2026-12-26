@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Download, FileText, Landmark, Lock, Pencil, Receipt, ScanLine, Send, Trash2, Upload, Users } from 'lucide-react'
-import { actions, now, signed, toast, useStore } from '../lib/store'
-import { CATEGORIES, day, isoDay, money } from '../lib/format'
-import { canPreview, docImage, downloadDoc, readFile } from '../lib/files'
+import { useNavigate } from 'react-router-dom'
+import { Camera, Check, ChevronDown, Download, FileCode2, FileText, Landmark, Lock, MessageSquare, NotebookText, Pencil, Receipt, ScanLine, Send, Sparkles, Trash2, TriangleAlert, Undo2, Upload, Users, Wallet } from 'lucide-react'
+import { actions, now, ownFirms, signed, toast, useStore } from '../lib/store'
+import { CATEGORIES, day, isoDay, maskCard, money, splitVat } from '../lib/format'
+import { recognise, samplesFor } from '../lib/recognise'
+import { canPreview, docImage, downloadDoc, readFile, saveAs } from '../lib/files'
+import { readXml, xmlFile } from '../lib/einvoice'
+import { programOf, PROGRAMS, RATES } from '../lib/programs'
+import { useHelper } from '../lib/helper'
 import { AmountField, DateField, Field, Form, Select, parseAmount } from './fields'
 import { useGlide } from '../lib/motion'
 import Scanner from './Scanner'
 import { Badge, Button, Confirm, Empty, Modal } from './ui'
 
-export const CAT_ICONS = { invoices: FileText, receipts: Receipt, bank: Landmark, payroll: Users }
+export const CAT_ICONS = { invoices: FileText, receipts: Receipt, cash: Wallet, bank: Landmark, internal: NotebookText, payroll: Users }
 
 export function DocStatus({ doc }) {
+  if (doc.removal) return <Badge tone="late">Žiadosť o zmazanie</Badge>
   if (doc.status === 'posted') return <Badge tone="green">{doc.by === 'admin' ? 'Od účtovníčky' : 'Zaúčtované'}</Badge>
   if (doc.status === 'draft') return <Badge>Neodoslané</Badge>
   return <Badge tone="wait">{doc.late ? 'Po termíne' : 'Odoslané'}</Badge>
@@ -45,38 +51,65 @@ export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú ž
 }
 
 const CAT_OPTIONS = Object.entries(CATEGORIES)
-const KIND_OPTIONS = [['in', 'Prijatá (platím ja)'], ['out', 'Vystavená (platí mi zákazník)']]
+const KIND_OPTIONS = {
+  invoices: ['Faktúra je', [['in', 'Prijatá (platím ja)'], ['out', 'Vystavená (platí mi zákazník)']]],
+  cash: ['Pohyb v pokladni', [['in', 'Výdavok'], ['out', 'Príjem']]],
+}
 
-export function DocFields({ value, onChange, linked, fresh = [] }) {
+function InvoiceFields({ value, put, set }) {
+  const amount = parseAmount(value.amount)
+  const { base, vat } = splitVat(amount || 0, value.rate)
+  return (
+    <>
+      <Field label="IČO partnera"><input className="field tabular-nums" inputMode="numeric" autoComplete="off" value={value.partnerIco || ''} onChange={set('partnerIco')} /></Field>
+      <Field label="Variabilný symbol"><input className="field tabular-nums" inputMode="numeric" autoComplete="off" pattern="\d{1,10}" data-problem="Variabilný symbol má najviac 10 číslic." value={value.vs || ''} onChange={set('vs')} /></Field>
+      <DateField label="Dátum dodania" value={value.supply || ''} onChange={put('supply')} />
+      <DateField label="Splatnosť" value={value.due || ''} onChange={put('due')} />
+      <Select label="Sadzba DPH" value={value.rate ?? 0} options={RATES} onChange={put('rate')} />
+      <p className="self-end rounded-lg bg-paper px-4 py-2.5 tabular-nums" data-vat>{value.rate > 0 && amount > 0 ? <>Základ <b className="whitespace-nowrap">{money(base)}</b>, DPH <b className="whitespace-nowrap">{money(vat)}</b></> : 'Základ a DPH sa vypočítajú zo sumy.'}</p>
+    </>
+  )
+}
+
+export function DocFields({ value, onChange, linked, fresh = [], full }) {
+  const [more, setMore] = useState(full)
+  const kind = KIND_OPTIONS[value.cat]
   const put = (key) => (next) => onChange({ ...value, [key]: next })
   const set = (key) => (e) => put(key)(e.target.value)
   const cell = (key, extra = '') => ({ 'data-key': key, className: `${extra} ${linked === key ? 'linked' : ''} ${fresh.includes(key) ? 'filled' : ''}` })
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div {...cell('cat')}><Select label="Typ dokladu" value={value.cat} options={CAT_OPTIONS} onChange={put('cat')} /></div>
-      {value.cat === 'invoices' && <Select label="Faktúra je" value={value.kind || 'in'} options={KIND_OPTIONS} onChange={put('kind')} />}
+      {kind && <Select label={kind[0]} value={value.kind || 'in'} options={kind[1]} onChange={put('kind')} />}
       <div {...cell('name', 'sm:col-span-2')}><Field label="Názov"><input className="field" required value={value.name} onChange={set('name')} /></Field></div>
       <div {...cell('partner')}><Field label="Obchodný partner"><input className="field" value={value.partner} onChange={set('partner')} /></Field></div>
       <div {...cell('number')}><Field label="Číslo dokladu"><input className="field" value={value.number} onChange={set('number')} /></Field></div>
       <div {...cell('date')}><DateField label="Dátum" required value={value.date} onChange={put('date')} /></div>
       <div {...cell('amount')}><AmountField label="Suma v EUR" value={value.amount} onChange={put('amount')} /></div>
+      {value.cat === 'invoices' && (more ? <InvoiceFields value={value} put={put} set={set} /> : <Button variant="plain" icon={ChevronDown} className="sm:col-span-2" onClick={() => setMore(true)}>DPH, splatnosť a variabilný symbol</Button>)}
     </div>
   )
 }
 
-export const normalize = (v) => ({ ...v, kind: v.cat === 'invoices' ? v.kind || 'in' : null, amount: parseAmount(v.amount) })
+export const normalize = (v) => ({ ...v, kind: KIND_OPTIONS[v.cat] ? v.kind || 'in' : null, amount: parseAmount(v.amount), ...(v.cat === 'invoices' ? {} : { partnerIco: '', vs: '', supply: '', due: '', rate: null }) })
 
-const SCANNED = { name: 'Bloček – kancelárske potreby', partner: 'Papiernictvo Ukážka', number: 'B-7780', amount: 24.6 }
-const SCAN_KEYS = ['name', 'partner', 'number', 'date', 'amount']
+const SCAN_KEYS = ['name', 'partner', 'number', 'date', 'amount', 'cat', 'kind', 'pay', 'card']
 
 export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }) {
-  const today = isoDay(now(useStore()))
+  const state = useStore()
+  const today = isoDay(now(state))
+  const firm = state.firms.find((x) => x.id === firmId)
+  const firms = ownFirms(state, firm)
+  const [target, setTarget] = useState(firmId)
+  const samples = useMemo(() => samplesFor(state, firm, now(state)), [])
   const blank = { cat, kind: 'in', name: '', partner: '', number: '', date: today, amount: '', file: null }
   const [form, setForm] = useState(null)
+  const [slip, setSlip] = useState(null)
   const [scanning, setScanning] = useState(false)
   const [filled, setFilled] = useState(null)
+  const [foreign, setForeign] = useState(false)
   const [busy, setBusy] = useState(false)
-  const slip = useMemo(() => ({ ...SCANNED, cat: 'receipts', kind: null, date: today }), [today])
+  const result = useMemo(() => slip && recognise(state, firm, slip, now(state)), [slip])
   const reading = filled !== null && filled < SCAN_KEYS.length
   const pick = useRef(null)
   const camera = useRef(null)
@@ -87,7 +120,8 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
       const key = SCAN_KEYS[filled]
       setForm((x) => ({ ...x, [key]: slip[key] }))
       setFilled(filled + 1)
-    }, 280)
+      if (filled + 1 === SCAN_KEYS.length) setTarget(result.firmId)
+    }, 230)
     return () => clearTimeout(timer)
   }, [filled])
 
@@ -97,10 +131,17 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
     setBusy(true)
     try {
       const read = await Promise.all(files.map(readFile))
+      const parsed = await Promise.all(files.map(async (x) => (/\.xml$/i.test(x.name) ? readXml(await x.text(), firms, firm) : null)))
       if (read.some((x) => !x.url)) toast('Veľký súbor sa v ukážke uloží len ako názov.')
-      if (read.length === 1) setForm({ ...blank, file: read[0], name: read[0].name.replace(/\.\w+$/, '') })
-      else {
-        actions.addDocs(firmId, read.map((file) => normalize({ ...blank, file, name: file.name.replace(/\.\w+$/, '') })), by)
+      const forms = read.map((file, i) => ({ ...blank, name: file.name.replace(/\.\w+$/, ''), ...parsed[i]?.data, file }))
+      if (read.length === 1) {
+        setForm(forms[0])
+        if (parsed[0]) {
+          setTarget(parsed[0].firmId)
+          setForeign(parsed[0].foreign)
+        }
+      } else {
+        forms.forEach((x, i) => actions.addDocs(parsed[i]?.firmId || firmId, [normalize(x)], by))
         toast(`Nahrané súbory: ${read.length}`)
         onClose()
       }
@@ -112,18 +153,25 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
 
   const save = (e) => {
     e.preventDefault()
-    actions.addDocs(firmId, [normalize(form)], by)
-    toast(by === 'admin' ? 'Doklad je u klienta' : 'Doklad je uložený, ešte ho odošlite')
+    actions.addDocs(target, [{ ...normalize(form), ai: !!slip }], by)
+    const other = target !== firmId && firms.find((x) => x.id === target)
+    toast(by === 'admin' ? 'Doklad je u klienta' : other ? `Doklad je uložený vo firme ${other.name}` : 'Doklad je uložený, ešte ho odošlite')
     onClose()
   }
 
-  if (scanning) return <Scanner doc={slip} onClose={() => setScanning(false)} onDone={() => { setScanning(false); setForm({ ...blank, cat: 'receipts', date: '' }); setFilled(0) }} />
+  if (scanning) return <Scanner doc={slip} onClose={() => { setScanning(false); setSlip(null) }} onDone={() => { setScanning(false); setForm({ ...blank, cat: 'receipts', date: '' }); setFilled(0) }} />
 
   return (
     <Modal title={form ? 'Skontrolujte údaje' : 'Nahrať doklad'} onClose={onClose}>
       {form ? (
         <Form onSubmit={save} className="grid gap-5">
-          {form.file ? <p className="rounded-lg bg-paper px-3 py-2 text-sm">Súbor: <b className="break-all">{form.file.name}</b></p> : <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm " role="status">{reading ? 'Vypĺňam údaje z bločku' : 'Údaje sú vyplnené zo vzorového bločku.'}</p>}
+          {form.file ? <p className="rounded-lg bg-paper px-3 py-2 text-sm">Súbor: <b className="break-all">{form.file.name}</b><span className={`block ${foreign ? 'font-semibold text-late' : 'text-muted'}`}>{form.xml ? (foreign ? 'Údaje sú z e-faktúry, ale IČO nepatrí vašej firme. Skontrolujte ich.' : 'Údaje sme prečítali z e-faktúry.') : 'Tento súbor ukážka nečíta, údaje doplňte ručne.'}</span></p> : (
+            <div role="status" className={`flex items-start gap-3 rounded-lg p-4 ${!reading && result.unknown ? 'bg-late-soft text-late' : 'bg-brand-soft'}`}>
+              {!reading && result.unknown ? <TriangleAlert size={22} className="mt-0.5 shrink-0" aria-hidden /> : <Sparkles size={22} className="mt-0.5 shrink-0" aria-hidden />}
+              <div><b>{reading ? 'AI číta bloček (ukážka)' : 'Údaje sú vyplnené (ukážka AI)'}</b>{!reading && result.notes.map((x) => <p key={x}>{x}</p>)}{!reading && <p>AI sa môže pomýliť, údaje pred uložením porovnajte s dokladom.</p>}</div>
+            </div>
+          )}
+          {by === 'client' && firms.length > 1 && <Select label="Firma" value={target} options={firms.map((x) => [x.id, x.name])} onChange={setTarget} />}
           <DocFields value={form} onChange={setForm} fresh={filled === null ? [] : SCAN_KEYS.slice(0, filled)} />
           <Button type="submit" disabled={reading}>Uložiť doklad</Button>
         </Form>
@@ -136,10 +184,14 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
               <span className="text-sm text-muted">PDF, fotka alebo tabuľka, pokojne viac naraz</span>
             </span>
           </button>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Button variant="plain" icon={Camera} disabled={busy} onClick={() => camera.current.click()}>Odfotiť doklad</Button>
-            <Button variant="plain" icon={ScanLine} onClick={() => setScanning(true)}>Skúsiť vzorový bloček</Button>
-          </div>
+          <Button variant="plain" icon={Camera} disabled={busy} onClick={() => camera.current.click()}>Odfotiť doklad</Button>
+          {by === 'client' && (
+            <div className="mt-2 border-t border-line pt-4">
+              <p className="font-bold">Vyskúšať, ako AI prečíta bloček</p>
+              <p className="mb-3 text-sm text-muted">Ukážka so vzorovými bločkami</p>
+              <div className="grid gap-2">{samples.map((x) => <Button key={x.id} variant="plain" icon={ScanLine} className="justify-start!" onClick={() => { setSlip(x.slip); setScanning(true) }}>{x.label}</Button>)}</div>
+            </div>
+          )}
           <input ref={pick} type="file" hidden multiple accept="image/*,.pdf,.csv,.xlsx,.xls,.xml" onChange={(e) => take(e.target.files)} />
           <input ref={camera} type="file" hidden accept="image/*" capture="environment" onChange={(e) => take(e.target.files)} />
         </div>
@@ -148,35 +200,68 @@ export function UploadModal({ firmId, by = 'client', cat = 'invoices', onClose }
   )
 }
 
+const TRACE = {
+  out: ['Odoslaná cez digitálneho poštára', 'Doručená odberateľovi', 'Nahlásená finančnej správe'],
+  in: ['Prijatá cez digitálneho poštára', 'Nahlásená finančnej správe'],
+}
+
 export function DocModal({ id, role, onClose }) {
+  const helping = useHelper() && role === 'client'
+  const navigate = useNavigate()
   const state = useStore()
   const doc = state.docs.find((x) => x.id === id)
   const firm = state.firms.find((x) => x.id === doc?.firmId)
   const [form, setForm] = useState(null)
   const [asking, setAsking] = useState(null)
   const image = useMemo(() => (doc && canPreview(doc) ? docImage(doc, firm.name) : null), [doc, firm])
+  const secret = doc?.cat === 'payroll'
+  useEffect(() => { if (secret) actions.logAccess(doc.firmId, role === 'admin' || helping ? 'admin' : 'client', doc.name) }, [secret, id])
   if (!doc) return null
   const admin = role === 'admin'
-  const editable = admin || doc.status === 'draft'
+  const edits = admin || helping
+  const invoice = doc.cat === 'invoices'
+  const vat = doc.rate && doc.amount ? splitVat(doc.amount, doc.rate) : null
+  const removable = doc.by === 'client' && doc.status !== 'posted'
 
   const save = (e) => {
     e.preventDefault()
-    actions.editDoc(id, normalize(form))
+    actions.fixDoc(id, normalize(form))
     setForm(null)
     toast('Zmeny sú uložené')
   }
   const remove = () => {
     onClose()
     actions.removeDoc(id)
+    toast('Doklad je zmazaný')
+  }
+  const request = () => {
+    setAsking(false)
+    actions.askRemoval(id)
+    toast('Žiadosť je u účtovníčky')
+  }
+  const einvoice = () => {
+    if (!doc.number.trim() || !doc.partner.trim() || !doc.amount) return toast('Najprv treba doplniť partnera, číslo a sumu')
+    actions.sendEinvoice(id)
+    toast('Ukážka: takto by odišla e-faktúra zákazníkovi')
+  }
+  const xml = () => {
+    const file = doc.xml && doc.file?.url ? doc.file : xmlFile(doc, firm)
+    saveAs(file.url, file.name)
+  }
+  const write = () => {
+    onClose()
+    navigate(admin ? `/admin/spravy/${doc.firmId}?doklad=${id}` : `/klient/spravy?doklad=${id}`)
   }
 
-  if (asking) return <Confirm key="ask" title="Odstrániť doklad?" text={`${doc.name} sa natrvalo vymaže.`} action="Odstrániť" onYes={remove} onClose={() => setAsking(false)} />
+  if (asking) return edits
+    ? <Confirm key="ask" title="Zmazať doklad?" text={`${doc.name} sa natrvalo vymaže a klient dostane oznámenie.`} action="Zmazať" onYes={remove} onClose={() => setAsking(false)} />
+    : <Confirm key="ask" title="Požiadať o zmazanie?" text={`${doc.name} zmaže účtovníčka, keď vašu žiadosť potvrdí.`} action="Požiadať" onYes={request} onClose={() => setAsking(false)} />
 
   return (
     <Modal key="doc" origin={asking === null ? `[data-doc="${id}"]` : undefined} title={form ? 'Upraviť doklad' : doc.name} onClose={onClose} wide={!form}>
       {form ? (
         <Form onSubmit={save} className="grid gap-5">
-          <DocFields value={form} onChange={setForm} />
+          <DocFields full value={form} onChange={setForm} />
           <div className="flex gap-2"><Button type="submit">Uložiť zmeny</Button><Button variant="plain" onClick={() => setForm(null)}>Zrušiť</Button></div>
         </Form>
       ) : (
@@ -185,18 +270,23 @@ export function DocModal({ id, role, onClose }) {
             {image ? <img src={image} alt={`Náhľad: ${doc.name}`} className="max-h-[52dvh] rounded border border-line" /> : <p className="break-all p-4 text-center text-sm text-muted">{doc.file.name}<br />Náhľad tohto typu súboru ukážka nezobrazuje.</p>}
           </div>
           <div className="grid content-start gap-4">
-            <div className="flex flex-wrap gap-2"><DocStatus doc={doc} />{doc.einvoice && <Badge tone="green">e-faktúra (ukážka)</Badge>}{admin && doc.transferred && <Badge tone="green">ALFA plus (ukážka)</Badge>}</div>
+            <div className="flex flex-wrap gap-2"><DocStatus doc={doc} />{doc.einvoice && <Badge tone="green">e-faktúra (ukážka)</Badge>}{admin && doc.transferred && <Badge tone="green">{PROGRAMS[programOf(firm) || 'omega'].name} (ukážka)</Badge>}</div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              {[['Klient', admin ? firm.name : null], ['Typ', CATEGORIES[doc.cat]], ['Partner', doc.partner], ['Číslo', doc.number], ['Dátum', day(doc.date)], ['Suma', doc.amount === null ? null : money(doc.amount)]].filter((x) => x[1]).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}
+              {[['Klient', admin ? firm.name : null], ['Typ', CATEGORIES[doc.cat]], ['Partner', doc.partner], ['Číslo', doc.number], ['Dátum', day(doc.date)], ['Dodanie', doc.supply && day(doc.supply)], ['Splatnosť', doc.due && day(doc.due)], ['Var. symbol', doc.vs], ['IČO partnera', doc.partnerIco], ['Základ DPH', vat && money(vat.base)], ['DPH', vat && `${money(vat.vat)} (${doc.rate} %)`], ['Suma', doc.amount === null ? null : money(doc.amount)], ['Platba', doc.pay && (doc.pay === 'cash' ? 'V hotovosti' : `Karta ${maskCard(doc.card)}`)], ['Predvyplnila', doc.ai && 'AI (ukážka)'], ['Upravila účtovníčka', doc.fixed && day(doc.fixed)]].filter((x) => x[1]).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}
             </dl>
+            {doc.einvoice && <ul className="grid gap-1.5 rounded-lg bg-ok-soft p-3 text-sm font-semibold text-ok">{TRACE[doc.kind].map((x) => <li key={x} className="flex gap-2"><Check size={17} strokeWidth={2.6} className="mt-0.5 shrink-0" aria-hidden />{x}</li>)}</ul>}
             <div className="grid gap-2">
               {admin && doc.status === 'sent' && <Button onClick={() => { actions.postDoc(id); toast('Doklad je zaúčtovaný') }}>Označiť ako zaúčtované</Button>}
-              {!admin && doc.kind === 'out' && !doc.einvoice && <Button icon={Send} onClick={() => { actions.editDoc(id, { einvoice: true }); toast('Ukážka: takto by odišla e-faktúra zákazníkovi') }}>Poslať ako e-faktúru</Button>}
+              {invoice && doc.kind === 'out' && !doc.einvoice && <Button variant={admin && doc.status === 'sent' ? 'plain' : 'primary'} icon={Send} onClick={einvoice}>Poslať ako e-faktúru</Button>}
               <Button variant="plain" icon={Download} onClick={() => downloadDoc(doc, firm.name) || toast('Tento súbor je v ukážke uložený len ako názov.')}>Stiahnuť</Button>
-              {editable && <Button variant="plain" icon={Pencil} onClick={() => setForm({ ...doc })}>Upraviť</Button>}
-              {!admin && doc.status === 'draft' && <Button variant="quiet" icon={Trash2} onClick={() => setAsking(true)}>Odstrániť</Button>}
+              {invoice && doc.number && doc.amount > 0 && (doc.einvoice || doc.xml || doc.kind === 'out') && <Button variant="plain" icon={FileCode2} onClick={xml}>XML súbor</Button>}
+              {!helping && <Button variant="plain" icon={MessageSquare} onClick={write}>{admin ? 'Napísať klientovi' : 'Opýtať sa na doklad'}</Button>}
+              {edits && <Button variant="plain" icon={Pencil} onClick={() => setForm({ ...doc })}>Upraviť</Button>}
+              {admin && doc.removal && <Button variant="plain" icon={Undo2} onClick={() => { actions.keepDoc(id); toast('Doklad zostáva') }}>Ponechať doklad</Button>}
+              {edits && <Button variant="quiet" icon={Trash2} onClick={() => setAsking(true)}>Zmazať</Button>}
+              {!edits && removable && (doc.removal ? <Button variant="quiet" icon={Undo2} onClick={() => { actions.cancelRemoval(id); toast('Žiadosť je zrušená') }}>Zrušiť žiadosť</Button> : <Button variant="quiet" icon={Trash2} onClick={() => setAsking(true)}>Požiadať o zmazanie</Button>)}
             </div>
-            {!editable && <p className="flex gap-2 text-sm text-muted"><Lock size={16} className="mt-0.5 shrink-0" />{doc.by === 'admin' ? 'Doklad od účtovníčky sa dá len stiahnuť.' : 'Odoslaný doklad už môže upraviť len účtovníčka.'}</p>}
+            {!edits && <p className="flex gap-2 text-sm text-muted"><Lock size={16} className="mt-0.5 shrink-0" />{removable ? 'Nahraný doklad môže upraviť a zmazať len účtovníčka.' : 'Tento doklad si môžete pozrieť a stiahnuť.'}</p>}
           </div>
         </div>
       )}

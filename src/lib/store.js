@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { createSeed } from './seed'
-import { docCount, periodOf } from './format'
+import { dayTime, docCount, periodOf } from './format'
+import { cartOf, WITHDRAW_DAYS } from './shop'
+import { LEGAL_VERSION } from './legal'
+import { countRow, periodName } from './payroll'
 
-const KEY = '9601-demo-v2'
+const KEY = '9601-demo-v3'
 const listeners = new Set()
 const toastListeners = new Set()
 
@@ -14,8 +17,9 @@ export const onToast = (fn) => {
 
 function load() {
   try {
+    localStorage.removeItem('9601-demo-v2')
     const saved = JSON.parse(localStorage.getItem(KEY))
-    if (saved?.version === 2) return saved
+    if (saved?.version === 3) return { ...createSeed(), ...saved }
   } catch {
     return createSeed()
   }
@@ -35,7 +39,7 @@ function save() {
 
 window.addEventListener('storage', (e) => {
   if (e.key !== KEY || !e.newValue) return
-  state = JSON.parse(e.newValue)
+  state = { ...createSeed(), ...JSON.parse(e.newValue) }
   emit()
 })
 
@@ -67,6 +71,15 @@ export function now(s = state) {
 export const isLate = (s) => now(s).getDate() > s.settings.deadlineDay
 const notify = (d, to, text) => d.notes.unshift({ id: nextId(d), to, text, at: now(d).toISOString(), read: false })
 
+const consent = (d) => ({ version: LEGAL_VERSION, at: now(d).toISOString() })
+const log = (d, firmId, who, text) => {
+  const at = now(d).toISOString()
+  const same = d.access.find((x) => x.firmId === firmId && x.who === who && x.text === text)
+  if (same && Math.abs(new Date(at) - new Date(same.at)) < 60000) return
+  d.access = [{ id: nextId(d), firmId, who, text, at }, ...d.access].slice(0, 300)
+}
+export const liveFirms = (s) => s.firms.filter((x) => !x.closed)
+
 export function queueOf(s) {
   const period = periodOf(now(s))
   const subs = s.subs.filter((x) => x.period === period)
@@ -88,6 +101,9 @@ export function firmStatus(s, firmId) {
   return { key: isLate(s) ? 'missing' : 'open', sub: null, ahead: 0 }
 }
 
+export const ownFirms = (s, firm) => s.firms.filter((x) => x.owner === firm.owner)
+export const unreadOf = (s, firmId) => s.messages.filter((x) => x.firmId === firmId && x.from === 'admin' && !x.read).length + s.notes.filter((x) => x.to === firmId && !x.read).length
+
 export const unpaidLate = (s, firmId) => s.docs.filter((x) => x.firmId === firmId && x.late && !x.feePaid)
 
 function finishIfPosted(d, subId) {
@@ -105,15 +121,31 @@ export const actions = {
     emit()
   },
   setSettings: (patch) => update((d) => Object.assign(d.settings, patch)),
-  login: (firmId) => update((d) => void (d.session = firmId)),
-  logout: () => update((d) => void (d.session = null)),
-  register: (data, code) => update((d) => {
-    const id = nextId(d)
-    d.firms.push({ id, ...data })
+  login: (firmId) => update((d) => void Object.assign(d, { session: firmId, left: null })),
+  signIn: (userId, channel, phone) => update((d) => {
+    Object.assign(byId(d.users, userId), { channel, phone })
+    Object.assign(d, { session: d.firms.find((x) => x.owner === userId).id, left: null })
+  }),
+  logout: (reason = null) => update((d) => void Object.assign(d, { session: null, left: reason })),
+  setChannel: (userId, channel) => update((d) => void (byId(d.users, userId).channel = channel)),
+  setTheme: (userId, theme) => update((d) => void (byId(d.users, userId).theme = theme)),
+  setCard: (firmId, card) => update((d) => void (byId(d.firms, firmId).card = card)),
+  register: (person, firms, code) => update((d) => {
+    const owner = nextId(d)
+    d.users.push({ id: owner, ...person, consent: consent(d) })
+    const added = firms.map((x) => ({ ...x, id: nextId(d), owner, contact: person.name, email: person.email, phone: person.phone }))
+    d.firms.push(...added)
     const invite = d.invites.find((x) => x.code === code)
     if (invite) invite.used = true
+    Object.assign(d, { session: added[0].id, left: null })
+    added.forEach((x) => notify(d, 'admin', `Nový klient: ${x.name}.`))
+  }),
+  addFirm: (owner, data) => update((d) => {
+    const user = byId(d.users, owner)
+    const id = nextId(d)
+    d.firms.push({ ...data, id, owner, contact: user.name, email: user.email, phone: user.phone })
     d.session = id
-    notify(d, 'admin', `Nový klient: ${data.name}.`)
+    notify(d, 'admin', `${user.name} má ďalšiu firmu: ${data.name}.`)
   }),
   invite: (email) => update((d) => {
     const code = Math.random().toString(36).slice(2, 8).toUpperCase()
@@ -122,16 +154,107 @@ export const actions = {
   }),
   addDocs: (firmId, items, by = 'client') => update((d) => {
     items.forEach((item) => d.docs.unshift({
-      kind: null, partner: '', number: '', amount: null, file: null, ...item,
+      kind: null, partner: '', number: '', amount: null, file: null, pay: null, card: '', removal: null, ...item,
       id: nextId(d), firmId, by, status: by === 'admin' ? 'posted' : 'draft', subId: null, late: false, feePaid: false,
-      einvoice: false, transferred: false, at: now(d).toISOString(),
+      einvoice: !!item.einvoice, transferred: false, at: now(d).toISOString(),
     }))
     if (by === 'admin') notify(d, firmId, `Účtovníčka vám nahrala ${docCount(items.length)}.`)
   }),
   editDoc: (id, patch) => update((d) => void Object.assign(byId(d.docs, id), patch)),
-  removeDoc: (id) => update((d) => void (d.docs = d.docs.filter((x) => x.id !== id))),
+  fixDoc: (id, patch) => update((d) => {
+    const doc = Object.assign(byId(d.docs, id), patch, { fixed: now(d).toISOString() })
+    notify(d, doc.firmId, `Účtovníčka upravila doklad: ${doc.name}.`)
+  }),
+  fixFirm: (id, patch) => update((d) => {
+    Object.assign(byId(d.firms, id), patch)
+    notify(d, id, 'Účtovníčka upravila údaje vašej firmy.')
+  }),
+  enterAs: (id) => update((d) => {
+    notify(d, id, 'Účtovníčka otvorila váš účet, aby vám pomohla.')
+    log(d, id, 'admin', 'Váš účet')
+  }),
+  logAccess: (firmId, who, text) => update((d) => log(d, firmId, who, text)),
+  askClosing: (userId) => update((d) => {
+    const user = byId(d.users, userId)
+    user.closing = now(d).toISOString()
+    notify(d, 'admin', `${user.name} žiada o zrušenie účtu.`)
+  }),
+  keepAccount: (userId) => update((d) => void (byId(d.users, userId).closing = null)),
+  closeAccount: (userId) => update((d) => {
+    const user = byId(d.users, userId)
+    const ids = d.firms.filter((x) => x.owner === userId).map((x) => x.id)
+    Object.assign(user, { closed: now(d).toISOString(), closing: null, email: '', phone: '', theme: null })
+    d.firms.forEach((x) => { if (ids.includes(x.id)) Object.assign(x, { closed: user.closed, email: '', phone: '', card: '' }) })
+    d.messages = d.messages.filter((x) => !ids.includes(x.firmId))
+    d.notes = d.notes.filter((x) => !ids.includes(x.to))
+    d.outbox = d.outbox.filter((x) => !ids.includes(x.firmId))
+    d.docs = d.docs.filter((x) => !ids.includes(x.firmId) || x.status !== 'draft')
+    if (ids.includes(d.session)) Object.assign(d, { session: null, left: 'closed' })
+  }),
+  addEmployee: (firmId, person) => update((d) => {
+    d.employees.push({ ...person, id: nextId(d), firmId, end: null, status: 'new' })
+    notify(d, 'admin', `${byId(d.firms, firmId).name}: nový zamestnanec, treba ho prihlásiť.`)
+  }),
+  endEmployee: (id, end) => update((d) => {
+    const person = byId(d.employees, id)
+    if (person.status === 'new') {
+      d.employees = d.employees.filter((x) => x.id !== id)
+      return
+    }
+    Object.assign(person, { end, status: 'leaving' })
+    notify(d, 'admin', `${byId(d.firms, person.firmId).name}: odchádza zamestnanec, treba ho odhlásiť.`)
+  }),
+  confirmEmployee: (id) => update((d) => {
+    const person = byId(d.employees, id)
+    const joined = person.status === 'new'
+    person.status = joined ? 'active' : 'left'
+    notify(d, person.firmId, `${person.name}: ${joined ? 'prihlásenie' : 'odhlásenie'} je vybavené (ukážka).`)
+  }),
+  sendRun: (firmId, period, rows) => update((d) => {
+    const run = d.runs.find((x) => x.firmId === firmId && x.period === period)
+    if (run?.status === 'done') return
+    const data = { rows, at: now(d).toISOString(), status: 'sent', exported: false }
+    if (run) Object.assign(run, data)
+    else d.runs.push({ id: nextId(d), firmId, period, ...data })
+    notify(d, 'admin', `${byId(d.firms, firmId).name}: ${run ? 'opravené ' : ''}podklady k mzdám za ${periodName(period)}.`)
+  }),
+  finishRun: (id) => update((d) => {
+    const run = byId(d.runs, id)
+    Object.assign(run, { status: 'done', rows: run.rows.map(countRow) })
+    notify(d, run.firmId, `Výplatné pásky za ${periodName(run.period)} sú hotové.`)
+  }),
+  sendEinvoice: (id) => update((d) => {
+    const doc = Object.assign(byId(d.docs, id), { einvoice: true })
+    notify(d, doc.firmId, `e-faktúra ${doc.number} odišla odberateľovi (ukážka).`)
+  }),
+  receiveEinvoice: (firmId, item) => {
+    actions.addDocs(firmId, [item])
+    update((d) => {
+      notify(d, firmId, `Prišla e-faktúra od ${item.partner} (ukážka).`)
+      notify(d, 'admin', `${byId(d.firms, firmId).name}: prišla e-faktúra od ${item.partner} (ukážka).`)
+    })
+  },
+  askRemoval: (id) => update((d) => {
+    const doc = byId(d.docs, id)
+    doc.removal = now(d).toISOString()
+    notify(d, 'admin', `${byId(d.firms, doc.firmId).name} žiada o zmazanie: ${doc.name}.`)
+  }),
+  cancelRemoval: (id) => update((d) => void (byId(d.docs, id).removal = null)),
+  keepDoc: (id) => update((d) => {
+    const doc = byId(d.docs, id)
+    doc.removal = null
+    notify(d, doc.firmId, `Účtovníčka si doklad ponechala: ${doc.name}.`)
+  }),
+  removeDoc: (id) => update((d) => {
+    const doc = byId(d.docs, id)
+    d.docs = d.docs.filter((x) => x.id !== id)
+    notify(d, doc.firmId, `Účtovníčka zmazala doklad: ${doc.name}.`)
+    if (!doc.subId) return
+    if (d.docs.some((x) => x.subId === doc.subId)) finishIfPosted(d, doc.subId)
+    else d.subs = d.subs.filter((x) => x.id !== doc.subId)
+  }),
   submit: (firmId) => update((d) => {
-    const drafts = d.docs.filter((x) => x.firmId === firmId && x.status === 'draft')
+    const drafts = d.docs.filter((x) => x.firmId === firmId && x.status === 'draft' && !x.removal)
     if (!drafts.length) return null
     const period = periodOf(now(d))
     const late = isLate(d)
@@ -149,21 +272,75 @@ export const actions = {
     notify(d, sub.firmId, 'Účtovníčka práve spracúva vaše doklady.')
   }),
   finishSub: (id) => update((d) => {
-    d.docs.forEach((x) => { if (x.subId === id) x.status = 'posted' })
+    d.docs.forEach((x) => { if (x.subId === id) Object.assign(x, { status: 'posted', removal: null }) })
     finishIfPosted(d, id)
   }),
   postDoc: (id) => update((d) => {
     const doc = byId(d.docs, id)
-    doc.status = 'posted'
+    Object.assign(doc, { status: 'posted', removal: null })
     if (doc.subId) finishIfPosted(d, doc.subId)
   }),
-  transfer: (ids) => update((d) => d.docs.forEach((x) => { if (ids.includes(x.id)) x.transferred = true })),
+  setItem: (id, item) => update((d) => {
+    if (item) d.cart.items[id] = item
+    else delete d.cart.items[id]
+  }),
+  setCart: (patch) => update((d) => void Object.assign(d.cart, patch)),
+  setPrice: (id, price) => update((d) => void (d.prices[id] = price)),
+  addBuyer: (person, firm) => update((d) => {
+    d.buyer = nextId(d)
+    d.buyers.push({ id: d.buyer, ...person, firm })
+  }),
+  buyerIn: (id, patch) => update((d) => {
+    Object.assign(byId(d.buyers, id), patch)
+    d.buyer = id
+  }),
+  buyerOut: () => update((d) => void (d.buyer = null)),
+  placeOrder: (early) => update((d) => {
+    const { days, ...order } = cartOf(d)
+    const today = now(d)
+    const id = nextId(d)
+    const number = `${today.getFullYear()}-${String(d.orders.length + 1).padStart(3, '0')}`
+    const due = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days + (early ? 0 : WITHDRAW_DAYS)).toISOString()
+    d.orders.unshift({ ...order, id, number, due, buyerId: d.buyer, at: today.toISOString(), status: 'new', files: [], early, consent: consent(d) })
+    d.cart = { items: {}, express: false, note: '' }
+    notify(d, 'admin', `Nová objednávka ${number}: ${byId(d.buyers, d.buyer).name}.`)
+    return id
+  }),
+  withdraw: (id) => update((d) => {
+    const order = byId(d.orders, id)
+    const buyer = byId(d.buyers, order.buyerId)
+    const at = now(d).toISOString()
+    Object.assign(order, { withdrawn: { at, started: order.status !== 'new' }, status: 'withdrawn' })
+    d.outbox.unshift({ id: nextId(d), type: 'E-mail', name: buyer.name, text: `Potvrdzujeme, že ste ${dayTime(at)} odstúpili od zmluvy k objednávke ${order.number}.`, at })
+    notify(d, 'admin', `Objednávka ${order.number}: zákazník odstúpil od zmluvy.`)
+  }),
+  refund: (id) => update((d) => void (byId(d.orders, id).withdrawn.refunded = now(d).toISOString())),
+  addFiles: (orderId, files, by) => update((d) => {
+    const order = byId(d.orders, orderId)
+    order.files.push(...files.map((x) => ({ ...x, id: nextId(d), by })))
+    if (by === 'client') notify(d, 'admin', `Objednávka ${order.number}: pribudli podklady.`)
+  }),
+  setOrder: (id, status) => update((d) => {
+    const order = byId(d.orders, id)
+    const buyer = byId(d.buyers, order.buyerId)
+    order.status = status
+    d.outbox.unshift({ id: nextId(d), type: 'E-mail', name: buyer.name, text: status === 'done' ? `Objednávka ${order.number} je hotová.` : `Na objednávke ${order.number} už pracujeme.`, at: now(d).toISOString() })
+  }),
+  transfer: (program, ids) => update((d) => {
+    const payroll = program === 'olymp'
+    const items = (payroll ? d.runs : d.docs).filter((x) => ids.includes(x.id))
+    items.forEach((x) => { x[payroll ? 'exported' : 'transferred'] = true })
+    const entry = { id: nextId(d), program, ids, at: now(d).toISOString() }
+    d.imports.unshift(entry)
+    if (payroll) items.forEach((x) => log(d, x.firmId, 'admin', 'Mzdové podklady pre OLYMP'))
+    return entry
+  }),
   payFees: (firmId) => update((d) => {
     d.docs.forEach((x) => { if (x.firmId === firmId && x.late) x.feePaid = true })
     notify(d, 'admin', `${byId(d.firms, firmId).name}: poplatok za neskoré doklady uhradený (ukážka).`)
   }),
-  sendMessage: (firmId, from, text) => update((d) => {
-    d.messages.push({ id: nextId(d), firmId, from, text, at: now(d).toISOString(), read: false })
+  sendMessage: (firmId, from, text, docId = null) => update((d) => {
+    d.messages.push({ id: nextId(d), firmId, from, text, docId, at: now(d).toISOString(), read: false })
     if (from === 'admin') {
       notify(d, firmId, 'Máte novú správu od účtovníčky.')
       d.outbox.unshift({ id: nextId(d), type: 'E-mail', firmId, text: 'V aplikácii 9601 vám prišla nová správa.', at: now(d).toISOString() })
@@ -183,7 +360,7 @@ export const actions = {
   }),
 }
 
-export const signed = (doc) => (doc.amount === null || doc.cat === 'bank' || doc.cat === 'payroll' ? null : doc.kind === 'out' ? doc.amount : -doc.amount)
+export const signed = (doc) => (doc.amount === null || ['bank', 'payroll', 'internal'].includes(doc.cat) ? null : doc.kind === 'out' ? doc.amount : -doc.amount)
 
 export function flowOf(s, firm) {
   const today = now(s)

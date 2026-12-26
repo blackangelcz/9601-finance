@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from 'react'
 
-const KEY = '9601-view'
+const KEY = '9601-view-2'
+const OLD = '9601-view'
 const SCALES = [1, 1.125, 1.25]
 const listeners = new Set()
 const root = document.documentElement
 
 function read() {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY))
-    return { size: SCALES[saved?.size] ? saved.size : 0, dark: saved?.dark === true }
+    const own = JSON.parse(localStorage.getItem(KEY))
+    const saved = own || JSON.parse(localStorage.getItem(OLD))
+    return { size: SCALES[saved?.size] ? saved.size : 0, dark: own?.dark !== false }
   } catch {
-    return { size: 0, dark: false }
+    return { size: 0, dark: true }
   }
 }
 
