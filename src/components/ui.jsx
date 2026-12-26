@@ -6,6 +6,7 @@ import { dayTime } from '../lib/format'
 import { enterDialog, leaveDialog, usePageFade } from '../lib/motion'
 import NavLine from './NavLine'
 import Stream from './Stream'
+import { FirmMark } from './FirmMark'
 import ViewMenu from './ViewMenu'
 
 const VARIANTS = {
@@ -122,7 +123,9 @@ export function Toasts() {
 
 function Notes({ to }) {
   const [open, setOpen] = useState(false)
-  const notes = useStore().notes.filter((x) => x.to === to)
+  const state = useStore()
+  const notes = state.notes.filter((x) => x.to === to)
+  const firmOf = (x) => to === 'admin' && state.firms.find((f) => x.text.startsWith(f.name))?.id
   const unread = notes.filter((x) => !x.read).length
   return (
     <>
@@ -136,7 +139,7 @@ function Notes({ to }) {
           <ul className="divide-y divide-line">
             {notes.map((x) => (
               <li key={x.id} className="py-3">
-                <p className={x.read ? '' : 'font-semibold'}>{x.text}</p>
+                <p className={x.read ? '' : 'font-semibold'}>{firmOf(x) && <FirmMark id={firmOf(x)} />}{x.text}</p>
                 <p className="text-sm text-muted">{dayTime(x.at)}</p>
               </li>
             ))}
@@ -188,14 +191,14 @@ export function Shell({ base, items, who, menu, banner, notesTo, search, tools, 
   )
 }
 
-export const PageHead = ({ title, text, back, children, hero, center }) => (
+export const PageHead = ({ title, firmId, text, back, children, hero, center }) => (
   <div className={`masthead glow text-white ${hero ? 'lift' : 'mb-6'}`}>
     <Stream />
     <div className={`relative mx-auto max-w-[76rem] px-4 pt-6 xwide:px-0 ${hero ? 'pb-28' : 'pb-8'}`}>
       {back}
       <div className={`flex flex-wrap items-end gap-4 ${center ? 'justify-center text-center' : 'justify-between'}`}>
         <div className="min-w-0">
-          <h1 className="text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.75rem]">{String(title).replace('s. r. o.', 's.\u00a0r.\u00a0o.')}</h1>
+          <h1 className="text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.75rem]">{firmId && <FirmMark big id={firmId} />}{String(title).replace('s. r. o.', 's.\u00a0r.\u00a0o.')}</h1>
           {text && <p className="mt-1 text-fog">{text}</p>}
         </div>
         {children && <div className="flex flex-wrap gap-2">{children}</div>}

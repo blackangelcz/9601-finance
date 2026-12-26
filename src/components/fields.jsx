@@ -73,6 +73,8 @@ export function usePopup(baseHeight, baseWidth = 0, onOpen) {
   return { anchor, panel, open, popup }
 }
 
+const Swatch = ({ color }) => (color ? <span className="size-3.5 shrink-0 rounded-full border border-edge" style={{ background: color }} aria-hidden /> : null)
+
 export function Select({ label, value, options, onChange }) {
   const id = useId()
   const chosen = Math.max(0, options.findIndex(([x]) => x === value))
@@ -108,13 +110,13 @@ export function Select({ label, value, options, onChange }) {
   return (
     <Field label={label} id={id}>
       <button ref={anchor} id={id} type="button" role="combobox" popoverTarget={`${id}-list`} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open ? `${id}-${active}` : undefined} onKeyDown={onKeyDown} onKeyUp={(e) => e.key === ' ' && e.preventDefault()} className={`field flex items-center justify-between gap-3 text-left ${open ? 'is-open' : ''}`}>
-        <span className="truncate">{options[chosen][1]}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-2.5"><Swatch color={options[chosen][2]} /><span className="truncate">{options[chosen][1]}</span></span>
         <ChevronDown size={20} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       <div {...popup} id={`${id}-list`} role="listbox" aria-label={label} className="popup p-1.5" onMouseDown={(e) => e.preventDefault()}>
-        {options.map(([key, text], i) => (
+        {options.map(([key, text, color], i) => (
           <div key={key} id={`${id}-${i}`} role="option" aria-selected={i === chosen} data-active={i === active ? '' : undefined} onMouseMove={() => setActive(i)} onClick={() => pick(i)} className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 leading-tight ${i === active ? 'bg-brand-soft' : ''} ${i === chosen ? 'font-bold' : ''}`}>
-            {text}
+            <span className="flex min-w-0 items-center gap-2.5"><Swatch color={color} />{text}</span>
             {i === chosen && <Check size={20} strokeWidth={2.6} className="shrink-0 text-ok" aria-hidden />}
           </div>
         ))}

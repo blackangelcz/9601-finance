@@ -7,6 +7,7 @@ import { recognise, samplesFor } from '../lib/recognise'
 import { canPreview, docImage, downloadDoc, readFile, saveAs } from '../lib/files'
 import { readXml, xmlFile } from '../lib/einvoice'
 import { downloadOmega, fitsOmega } from '../lib/omega'
+import { FirmMark } from './FirmMark'
 import { programOf, PROGRAMS, RATES } from '../lib/programs'
 import { useHelper } from '../lib/helper'
 import { AmountField, DateField, Field, Form, Select, parseAmount } from './fields'
@@ -39,7 +40,7 @@ export function DocList({ docs, onOpen, showFirm, empty = 'Zatiaľ tu nie sú ž
               <span className="row-span-2 text-center sm:row-span-1"><span className="block text-2xl font-bold leading-none tabular-nums">{date.getDate()}</span><span className="text-sm text-muted">{date.toLocaleDateString('sk-SK', { month: 'short' })}</span></span>
               <span className="min-w-0">
                 <span className="block truncate font-bold">{doc.name}</span>
-                <span className="block truncate text-[0.9375rem] text-muted">{showFirm ? firms.find((x) => x.id === doc.firmId)?.name : doc.partner || CATEGORIES[doc.cat]}</span>
+                <span className="block truncate text-[0.9375rem] text-muted">{showFirm ? <><FirmMark id={doc.firmId} />{firms.find((x) => x.id === doc.firmId)?.name}</> : doc.partner || CATEGORIES[doc.cat]}</span>
               </span>
               <span className="order-last col-span-2 col-start-2 sm:order-none sm:col-span-1 sm:col-start-auto"><DocStatus doc={doc} /></span>
               <span className={`whitespace-nowrap text-right text-lg font-bold tabular-nums ${value > 0 ? 'text-ok' : ''}`}>{value === null ? <span className="text-[0.9375rem] font-semibold text-muted">{CATEGORIES[doc.cat]}</span> : `${value > 0 ? '+' : ''}${money(value)}`}</span>
@@ -286,7 +287,7 @@ export function DocModal({ id, role, onClose }) {
           <div className="grid content-start gap-4">
             <div className="flex flex-wrap gap-2"><DocStatus doc={doc} />{doc.einvoice && <Badge tone="green">e-faktúra (ukážka)</Badge>}{admin && doc.transferred && <Badge tone="green">{PROGRAMS[programOf(firm) || 'omega'].name} (ukážka)</Badge>}</div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              {[['Klient', admin ? firm.name : null], ['Typ', CATEGORIES[doc.cat]], ['Partner', doc.partner], ['Číslo', doc.number], ['Dátum', day(doc.date)], ['Dodanie', doc.supply && day(doc.supply)], ['Splatnosť', doc.due && day(doc.due)], ['Var. symbol', doc.vs], ['IČO partnera', doc.partnerIco], ['Základ DPH', vat && money(vat.base)], ['DPH', vat && `${money(vat.vat)} (${doc.rate} %)`], ['Suma', doc.amount === null ? null : money(doc.amount)], ['Platba', doc.pay && (doc.pay === 'cash' ? 'V hotovosti' : `Karta ${maskCard(doc.card)}`)], ['Predvyplnila', doc.ai && 'AI (ukážka)'], ['Upravila účtovníčka', doc.fixed && day(doc.fixed)]].filter((x) => x[1]).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}
+              {[['Klient', admin ? <><FirmMark id={firm.id} />{firm.name}</> : null], ['Typ', CATEGORIES[doc.cat]], ['Partner', doc.partner], ['Číslo', doc.number], ['Dátum', day(doc.date)], ['Dodanie', doc.supply && day(doc.supply)], ['Splatnosť', doc.due && day(doc.due)], ['Var. symbol', doc.vs], ['IČO partnera', doc.partnerIco], ['Základ DPH', vat && money(vat.base)], ['DPH', vat && `${money(vat.vat)} (${doc.rate} %)`], ['Suma', doc.amount === null ? null : money(doc.amount)], ['Platba', doc.pay && (doc.pay === 'cash' ? 'V hotovosti' : `Karta ${maskCard(doc.card)}`)], ['Predvyplnila', doc.ai && 'AI (ukážka)'], ['Upravila účtovníčka', doc.fixed && day(doc.fixed)]].filter((x) => x[1]).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}
             </dl>
             {doc.einvoice && <ul className="grid gap-1.5 rounded-lg bg-ok-soft p-3 text-sm font-semibold text-ok">{TRACE[doc.kind].map((x) => <li key={x} className="flex gap-2"><Check size={17} strokeWidth={2.6} className="mt-0.5 shrink-0" aria-hidden />{x}</li>)}</ul>}
             <div className="grid gap-2">

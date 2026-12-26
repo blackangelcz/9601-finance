@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FirmMark, stripe } from '../components/FirmMark'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Send } from 'lucide-react'
 import { actions, liveFirms, now, toast, useStore } from '../lib/store'
@@ -73,17 +74,17 @@ export default function Payroll() {
       <PageHead title="Mzdy" text={periodName(period)} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>} />
       <h2 className="mb-3 text-2xl font-bold tracking-tight">Prihlásiť a odhlásiť</h2>
       <Panel className="overflow-hidden">{people.length ? <ul className="divide-y divide-line">{people.map((x) => (
-        <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-7"><button type="button" onClick={() => setPerson(x.id)} className="min-w-44 flex-1 text-left hover:underline"><b className="block break-words text-lg">{x.name}</b><span className="text-muted">{state.firms.find((f) => f.id === x.firmId).name}</span></button><Deadline person={x} today={today} /><Button variant="dark" icon={Check} onClick={() => confirm(x)}>{x.status === 'new' ? 'Prihlásenie hotové' : 'Odhlásenie hotové'}</Button></li>
+        <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-7"><button type="button" onClick={() => setPerson(x.id)} className="min-w-44 flex-1 text-left hover:underline"><b className="block break-words text-lg">{x.name}</b><span className="text-muted"><FirmMark id={x.firmId} />{state.firms.find((f) => f.id === x.firmId).name}</span></button><Deadline person={x} today={today} /><Button variant="dark" icon={Check} onClick={() => confirm(x)}>{x.status === 'new' ? 'Prihlásenie hotové' : 'Odhlásenie hotové'}</Button></li>
       ))}</ul> : <Empty title="Nikto nečaká" />}</Panel>
       <p className="mt-2 px-1 text-sm text-muted">Nový zamestnanec musí byť v Sociálnej poisťovni prihlásený skôr, ako začne pracovať.</p>
       <SheetTitle>Podklady za mesiac</SheetTitle>
       <Panel className="overflow-hidden"><ul className="divide-y divide-line">{firms.map((firm) => {
         const item = runOf(state, firm.id, period)
         const [tone, label] = RUN[item?.status || 'none']
-        return <li key={firm.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-7"><span className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><span className="block text-muted">{plural(workersOf(state, firm.id, period).length, 'zamestnanec', 'zamestnanci', 'zamestnancov')}</span></span><Badge tone={tone}>{label}</Badge>{item?.status === 'sent' && <Button variant="dark" onClick={() => look(item)}>Pozrieť podklady</Button>}</li>
+        return <li key={firm.id} style={stripe(state.settings.marks?.[firm.id])} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-7"><span className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline"><FirmMark id={firm.id} />{firm.name}</Link><span className="block text-muted">{plural(workersOf(state, firm.id, period).length, 'zamestnanec', 'zamestnanci', 'zamestnancov')}</span></span><Badge tone={tone}>{label}</Badge>{item?.status === 'sent' && <Button variant="dark" onClick={() => look(item)}>Pozrieť podklady</Button>}</li>
       })}</ul></Panel>
       <p className="mt-3"><Link to="/admin/prepojenia" className="inline-flex min-h-11 items-center gap-2 px-1 font-bold hover:underline">Pripraviť podklady pre OLYMP<ArrowRight size={19} aria-hidden /></Link></p>
-      {firms.map((firm) => <div key={firm.id}><SheetTitle>{firm.name}</SheetTitle><Panel className="overflow-hidden"><PersonList people={state.employees.filter((x) => x.firmId === firm.id)} onOpen={setPerson} /></Panel></div>)}
+      {firms.map((firm) => <div key={firm.id}><SheetTitle><FirmMark id={firm.id} />{firm.name}</SheetTitle><Panel className="overflow-hidden"><PersonList people={state.employees.filter((x) => x.firmId === firm.id)} onOpen={setPerson} /></Panel></div>)}
       {run && <RunModal run={run} firm={state.firms.find((x) => x.id === run.firmId)} onClose={() => setOpen(null)} />}
       {person && <PersonModal id={person} role="admin" onClose={() => setPerson(null)} />}
     </>

@@ -66,7 +66,7 @@ export function createSeed() {
     seq: 1000,
     session: 'javor',
     left: null,
-    settings: { deadlineDay: 15, lateFee: 0.1, idleMinutes: 15, simDay: real.getDate() < 18 ? 18 : null },
+    settings: { deadlineDay: 15, lateFee: 0.1, idleMinutes: 15, marks: { javor: '#2fa35b', kvety: '#f2c230' }, simDay: real.getDate() < 18 ? 18 : null },
     users: FIRMS.filter(([id]) => !OWNERS[id]).map(([id, , , contact], i) => ({ id: `u-${id}`, name: contact, email: `${id}@example.com`, phone: `+421 000 000 00${i + 1}`, channel: 'email', consent })),
     firms: FIRMS.map(([id, name, type, contact, ico], i) => ({
       id, name, type, contact, ico, dic: `99${ico}`, owner: `u-${OWNERS[id] || id}`, card: CARDS[id] || '', email: `${OWNERS[id] || id}@example.com`, phone: '',

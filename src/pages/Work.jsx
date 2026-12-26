@@ -154,7 +154,7 @@ export default function Work() {
   const back = <Link to="/admin/poradovnik" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Poradovník</Link>
   return (
     <>
-      <PageHead title={firm.name} back={back} text={doc ? `Zostáva zaúčtovať: ${docCount(open.length)}` : 'Všetko je zaúčtované'} hero={<div className="h-2" />} />
+      <PageHead firmId={firm.id} title={firm.name} back={back} text={doc ? `Zostáva zaúčtovať: ${docCount(open.length)}` : 'Všetko je zaúčtované'} hero={<div className="h-2" />} />
       <Panel>
         {doc ? (
           <>

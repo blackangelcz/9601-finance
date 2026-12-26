@@ -121,6 +121,10 @@ export const actions = {
     emit()
   },
   setSettings: (patch) => update((d) => Object.assign(d.settings, patch)),
+  setMark: (firmId, color) => update((d) => {
+    const { [firmId]: old, ...rest } = d.settings.marks || {}
+    d.settings.marks = color ? { ...rest, [firmId]: color } : rest
+  }),
   login: (firmId) => update((d) => void Object.assign(d, { session: firmId, left: null })),
   signIn: (userId, channel, phone) => update((d) => {
     Object.assign(byId(d.users, userId), { channel, phone })

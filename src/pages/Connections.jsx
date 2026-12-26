@@ -2,6 +2,7 @@ import { Download } from 'lucide-react'
 import { actions, liveFirms, toast, useStore } from '../lib/store'
 import { dayTime, docCount, plural } from '../lib/format'
 import { downloadImport, programOf, PROGRAMS, readyDocs, readyRuns, staffOf } from '../lib/programs'
+import { FirmMark } from '../components/FirmMark'
 import { Badge, Button, Empty, PageHead, Panel, SheetTitle } from '../components/ui'
 
 const LINKS = [
@@ -43,7 +44,7 @@ export default function Connections() {
       <SheetTitle>Ďalšie možnosti</SheetTitle>
       <Panel><ul className="divide-y divide-line">{LINKS.map(([name, text, label]) => <li key={name} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-6"><div className="min-w-56 flex-1"><b className="font-semibold">{name}</b><p className="text-sm text-muted">{text}</p></div><Badge tone={label === 'Dá sa napojiť' ? 'green' : 'grey'}>{label}</Badge></li>)}</ul></Panel>
       <SheetTitle>Upozornenia z ukážky</SheetTitle>
-      <Panel>{state.outbox.length ? <ul className="divide-y divide-line">{state.outbox.map((x) => <li key={x.id} className="px-5 py-3 sm:px-6"><p><b>{x.type}</b> pre {x.name || state.firms.find((f) => f.id === x.firmId)?.name}, {dayTime(x.at)}</p><p className="text-sm text-muted">{x.text}</p></li>)}</ul> : <Empty title="Zatiaľ žiadne">Objavia sa tu SMS a e-maily, ktoré by odišli.</Empty>}</Panel>
+      <Panel>{state.outbox.length ? <ul className="divide-y divide-line">{state.outbox.map((x) => <li key={x.id} className="px-5 py-3 sm:px-6"><p><b>{x.type}</b> pre {x.firmId && <FirmMark id={x.firmId} />}{x.name || state.firms.find((f) => f.id === x.firmId)?.name}, {dayTime(x.at)}</p><p className="text-sm text-muted">{x.text}</p></li>)}</ul> : <Empty title="Zatiaľ žiadne">Objavia sa tu SMS a e-maily, ktoré by odišli.</Empty>}</Panel>
     </>
   )
 }

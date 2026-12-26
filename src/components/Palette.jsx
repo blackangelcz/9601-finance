@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, FileText, Search, UserRound } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { day, fold, money } from '../lib/format'
+import { FirmMark } from './FirmMark'
 import { Badge } from './ui'
 import { DocStatus } from './docs'
 
@@ -17,8 +18,8 @@ function find(state, query) {
   const docs = !words.length ? [] : state.docs.filter((x) => x.status !== 'draft' && (has(`${x.name} ${x.partner} ${x.number} ${state.firms.find((f) => f.id === x.firmId)?.name}`) || (number && x.amount !== null && x.amount.toFixed(2).startsWith(number)))).slice(0, 7)
   const pages = PAGES.filter(([label]) => has(label)).slice(0, words.length ? 7 : 0)
   return [
-    ...firms.map((x) => ({ id: `f${x.id}`, group: 'Klienti', icon: UserRound, title: x.name, text: x.contact, to: `/klienti/${x.id}` })),
-    ...docs.map((x) => ({ id: `d${x.id}`, group: 'Doklady', icon: FileText, title: x.name, text: [state.firms.find((f) => f.id === x.firmId)?.name, day(x.date), x.amount === null ? null : money(x.amount)].filter(Boolean).join(', '), badge: x, to: `/doklady?doklad=${x.id}` })),
+    ...firms.map((x) => ({ id: `f${x.id}`, group: 'Klienti', icon: UserRound, title: x.name, firmId: x.id, text: x.contact, to: `/klienti/${x.id}` })),
+    ...docs.map((x) => ({ id: `d${x.id}`, group: 'Doklady', icon: FileText, title: x.name, firmId: x.firmId, text: [state.firms.find((f) => f.id === x.firmId)?.name, day(x.date), x.amount === null ? null : money(x.amount)].filter(Boolean).join(', '), badge: x, to: `/doklady?doklad=${x.id}` })),
     ...pages.map(([label, to]) => ({ id: `p${label}`, group: 'Stránky', icon: ArrowRight, title: label, to })),
   ]
 }
@@ -62,7 +63,7 @@ function Panel({ onClose }) {
             {x.group !== items[i - 1]?.group && <p className="px-3 pb-1 pt-3 text-sm font-semibold text-muted">{x.group}</p>}
             <div id={`palette-${x.id}`} role="option" aria-selected={i === active} onMouseMove={() => setActive(i)} onClick={() => go(x)} className={`flex min-h-14 cursor-pointer items-center gap-4 rounded-lg px-3 py-2 ${i === active ? 'bg-brand-soft' : ''}`}>
               <x.icon size={22} className="shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1"><b className="block truncate">{x.title}</b>{x.text && <span className="block truncate text-[0.9375rem] text-muted">{x.text}</span>}</span>
+              <span className="min-w-0 flex-1"><b className="block truncate">{x.firmId && <FirmMark id={x.firmId} />}{x.title}</b>{x.text && <span className="block truncate text-[0.9375rem] text-muted">{x.text}</span>}</span>
               {x.badge && <span className="hidden sm:block"><DocStatus doc={x.badge} /></span>}
             </div>
           </div>

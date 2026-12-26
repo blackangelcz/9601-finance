@@ -20,6 +20,8 @@ import Work from './Work'
 import { NewOrders, Order, Orders } from './Orders'
 import Connections from './Connections'
 import Payroll, { PayrollAlert } from './Payroll'
+import { FirmMark, stripe } from '../components/FirmMark'
+import MarkButton from '../components/MarkButton'
 import Colors from '../components/Colors'
 import { useTheme } from '../lib/theme'
 import AccessLog from '../components/AccessLog'
@@ -92,7 +94,7 @@ function Removals() {
           <SheetTitle>Žiadosti o zmazanie</SheetTitle>
           <Panel className="overflow-hidden"><ul ref={list} className="relative divide-y divide-line">{docs.map((x) => (
             <li key={x.id} data-id={x.id} className="flex flex-wrap items-center gap-3 bg-surface px-5 py-4 sm:px-7">
-              <button type="button" data-doc={x.id} onClick={() => setOpen(x.id)} className="min-w-44 flex-1 text-left hover:underline"><b className="block break-words text-lg">{x.name}</b><span className="text-muted">{[state.firms.find((f) => f.id === x.firmId)?.name, x.amount === null ? null : money(x.amount)].filter(Boolean).join(', ')}</span></button>
+              <button type="button" data-doc={x.id} onClick={() => setOpen(x.id)} className="min-w-44 flex-1 text-left hover:underline"><b className="block break-words text-lg">{x.name}</b><span className="text-muted"><FirmMark id={x.firmId} />{[state.firms.find((f) => f.id === x.firmId)?.name, x.amount === null ? null : money(x.amount)].filter(Boolean).join(', ')}</span></button>
               <Button variant="plain" icon={Undo2} onClick={() => { actions.keepDoc(x.id); toast('Doklad zostáva') }}>Ponechať</Button>
               <Button variant="dark" icon={Trash2} onClick={() => setAsking(x)}>Zmazať</Button>
             </li>
@@ -147,7 +149,7 @@ function Home() {
       <Panel className="flex flex-wrap items-center justify-between gap-6 p-5 sm:p-8">
         {next ? (
           <>
-            <div><p className="font-semibold text-muted">{next.status === 'working' ? 'Rozpracované' : 'Na rade je'}</p><h2 className="text-[2rem] font-bold leading-tight tracking-tight">{state.firms.find((x) => x.id === next.firmId).name}</h2><p className="mt-1 text-muted">{docCount(nextDocs.length)} na zaúčtovanie, odoslané {dayTime(next.at)}</p></div>
+            <div><p className="font-semibold text-muted">{next.status === 'working' ? 'Rozpracované' : 'Na rade je'}</p><h2 className="text-[2rem] font-bold leading-tight tracking-tight"><FirmMark id={next.firmId} />{state.firms.find((x) => x.id === next.firmId).name}</h2><p className="mt-1 text-muted">{docCount(nextDocs.length)} na zaúčtovanie, odoslané {dayTime(next.at)}</p></div>
             <Button big icon={ArrowRight} onClick={() => navigate(`/admin/spracovanie/${next.id}`)}>{next.status === 'working' ? 'Pokračovať' : 'Spracovať'}</Button>
           </>
         ) : <div><h2 className="text-[1.75rem] font-bold tracking-tight">Nikto nečaká</h2><p className="text-muted">Všetky odoslané doklady sú zaúčtované.</p></div>}
@@ -161,15 +163,15 @@ function Home() {
         <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(8.25rem,44%),1fr))] gap-x-0">{rows.map(({ firm, status }) => {
           const docs = state.docs.filter((x) => queue.subs.some((s) => s.id === x.subId && s.firmId === firm.id))
           const look = groupOf(status.key)
-          return <li key={firm.id} className="border-b-[10px] border-mid px-1.5"><Link to={look === 'wait' ? `/admin/spracovanie/${status.sub.id}` : `/admin/klienti/${firm.id}`} className="block rounded-lg"><Binder id={firm.id} name={firm.name} look={look} total={docs.length} posted={docs.filter((x) => x.status === 'posted').length} /></Link></li>
+          return <li key={firm.id} className="border-b-[10px] border-mid px-1.5"><Link to={look === 'wait' ? `/admin/spracovanie/${status.sub.id}` : `/admin/klienti/${firm.id}`} className="block rounded-lg"><Binder mark={state.settings.marks?.[firm.id]} id={firm.id} name={firm.name} look={look} total={docs.length} posted={docs.filter((x) => x.status === 'posted').length} /></Link></li>
         })}</ul>
       </Panel>
       <SheetTitle>Komu chýbajú doklady</SheetTitle>
-      <Panel>
+      <Panel className="overflow-hidden">
         {!missing.length && <Empty title="Všetci klienti už doklady poslali" />}
         <ul ref={waiting} className="relative divide-y divide-line">{missing.map(({ firm, status }) => (
-          <li key={firm.id} data-id={firm.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-7">
-            <span className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><span className="block text-muted">{firm.contact}</span></span>
+          <li key={firm.id} data-id={firm.id} style={stripe(state.settings.marks?.[firm.id])} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-7">
+            <span className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline"><FirmMark id={firm.id} />{firm.name}</Link><span className="block text-muted">{firm.contact}</span></span>
             <FirmBadge status={status} /><Button variant="plain" icon={Smartphone} onClick={() => setRemind(firm)}>Pripomenúť</Button>
           </li>
         ))}</ul>
@@ -189,9 +191,9 @@ function QueueList({ subs, empty }) {
       const firm = state.firms.find((x) => x.id === sub.firmId)
       const docs = state.docs.filter((x) => x.subId === sub.id)
       return (
-        <li key={sub.id} data-id={sub.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 bg-surface px-5 py-4 sm:px-7">
+        <li key={sub.id} data-id={sub.id} style={stripe(state.settings.marks?.[firm.id])} className="flex flex-wrap items-center gap-x-5 gap-y-3 bg-surface px-5 py-4 sm:px-7">
           {sub.late && <span className="w-10 text-center text-[2.625rem] font-extrabold leading-none tabular-nums" aria-label={`Poradie ${sub.ticket}`}>{sub.ticket}</span>}
-          <div className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline">{firm.name}</Link><p className="text-muted">{docCount(docs.length)}, odoslané {dayTime(sub.at)}</p></div>
+          <div className="min-w-44 flex-1"><Link to={`/admin/klienti/${firm.id}`} className="text-lg font-bold hover:underline"><FirmMark id={firm.id} />{firm.name}</Link><p className="text-muted">{docCount(docs.length)}, odoslané {dayTime(sub.at)}</p></div>
           {sub.status === 'working' && <Button variant="plain" icon={Check} onClick={() => { actions.finishSub(sub.id); toast(`${firm.name}: zaúčtované`) }}>Všetko zaúčtované</Button>}
           <Button variant={sub.status === 'working' ? 'primary' : 'dark'} icon={ArrowRight} onClick={() => navigate(`/admin/spracovanie/${sub.id}`)}>{sub.status === 'working' ? 'Pokračovať' : 'Spracovať'}</Button>
         </li>
@@ -249,7 +251,7 @@ function Clients() {
       <Panel className="overflow-hidden">
         {!firms.length && <Empty title="Žiadny klient nezodpovedá hľadaniu" />}
         <ul ref={list} className="relative divide-y divide-line">{firms.map((firm) => (
-          <li key={firm.id} data-id={firm.id}><Link to={`/admin/klienti/${firm.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 hover:bg-paper"><span className="min-w-40 flex-1"><b className="block text-lg">{firm.name}</b><span className="text-muted">{firm.contact}{firm.ico ? `, IČO ${firm.ico}` : ''}{programOf(firm) ? `, ${PROGRAMS[programOf(firm)].name}` : ''}</span></span><span className="hidden w-44 text-right md:block"><b className="block text-lg tabular-nums">{money(flowOf(state, firm).income + flowOf(state, firm).expense)}</b><span className="text-sm text-muted">suma dokladov</span></span><span className="flex w-52 md:justify-end">{firm.closed ? <Badge>Archív</Badge> : <FirmBadge status={firmStatus(state, firm.id)} />}</span></Link></li>
+          <li key={firm.id} data-id={firm.id} className="flex items-center border-l-[6px] pl-2" style={{ borderLeftColor: state.settings.marks?.[firm.id] || 'transparent' }}><MarkButton firm={firm} /><Link to={`/admin/klienti/${firm.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-3 py-3.5 pl-3 pr-5 hover:bg-paper"><span className="min-w-40 flex-1"><b className="block text-lg">{firm.name}</b><span className="text-muted">{firm.contact}{firm.ico ? `, IČO ${firm.ico}` : ''}{programOf(firm) ? `, ${PROGRAMS[programOf(firm)].name}` : ''}</span></span><span className="hidden w-44 text-right md:block"><b className="block text-lg tabular-nums">{money(flowOf(state, firm).income + flowOf(state, firm).expense)}</b><span className="text-sm text-muted">suma dokladov</span></span><span className="flex w-52 md:justify-end">{firm.closed ? <Badge>Archív</Badge> : <FirmBadge status={firmStatus(state, firm.id)} />}</span></Link></li>
         ))}</ul>
       </Panel>
       {invite && <InviteModal onClose={() => setInvite(false)} />}
@@ -274,9 +276,9 @@ function Client() {
   const info = [['Kontakt', firm.contact], ['E-mail', firm.email], ['Telefón', firm.phone], ['IČO', firm.ico], ['DIČ', firm.dic], ['Platiteľ DPH', firm.type === 'private' ? null : firm.vat ? 'Áno' : 'Nie'], ['Účtovníctvo', programOf(firm) && `${BOOKS.find((x) => x[0] === booksOf(firm))[1]}, ${PROGRAMS[programOf(firm)].name}`], ['Zamestnanci', staffOf(state, firm) && `${state.employees.filter((x) => x.firmId === id && x.status !== 'left').length}, OLYMP`], ['Podmienky', consent && `Potvrdené ${day(consent.at)}, verzia ${consent.version}`], ['Adresa', firm.address], ['Firemná karta', firm.card && maskCard(firm.card)], ['Ďalšie firmy klienta', ownFirms(state, firm).filter((x) => x.id !== id).map((x) => x.name).join(', ')], ['Neuhradený poplatok', fees ? money(fees) : null]].filter((x) => x[1])
   return (
     <>
-      <PageHead title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>}>{!firm.closed && <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button>}</PageHead>
+      <PageHead firmId={firm.id} title={firm.name} text={monthName(now(state))} hero={<MoneyHero flow={flowOf(state, firm)} />} back={<Link to="/admin/klienti" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Klienti</Link>}>{!firm.closed && <Button icon={Plus} onClick={() => setUpload(true)}>Nahrať klientovi</Button>}</PageHead>
       <Panel className="mb-6 p-5 sm:p-7">
-        <div className="mb-6 flex flex-wrap items-center gap-3">{firm.closed ? <Badge>Účet zrušený {day(firm.closed)}, archív</Badge> : <FirmBadge status={firmStatus(state, id)} />}<span className="grow" />{!firm.closed && <><Button variant="dark" icon={LogIn} onClick={() => { actions.enterAs(id); setHelper(id); navigate('/klient') }}>Otvoriť účet klienta</Button><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button></>}<Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
+        <div className="mb-6 flex flex-wrap items-center gap-3">{firm.closed ? <Badge>Účet zrušený {day(firm.closed)}, archív</Badge> : <FirmBadge status={firmStatus(state, id)} />}<span className="grow" />{!firm.closed && <><Button variant="dark" icon={LogIn} onClick={() => { actions.enterAs(id); setHelper(id); navigate('/klient') }}>Otvoriť účet klienta</Button><Button variant="plain" icon={MessageSquare} onClick={() => navigate(`/admin/spravy/${id}`)}>Napísať</Button><Button variant="plain" icon={Smartphone} onClick={() => setRemind(true)}>Pripomenúť</Button></>}<MarkButton firm={firm} label="Farba" /><Button variant="plain" icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť doklady</Button></div>
         <dl className="grid gap-4 sm:grid-cols-2 wide:grid-cols-4">{info.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[0.9375rem] text-muted">{k}</dt><dd className="break-words font-bold">{v}</dd></div>)}</dl>
       </Panel>
       <Tabs value={cat} onChange={setCat} />
@@ -319,7 +321,7 @@ function Einvoices() {
       <Panel className="overflow-hidden"><DocList docs={groups[tab]} onOpen={setOpen} showFirm empty={INVOICE_TABS.find((x) => x[0] === tab)[2]} /></Panel>
       <SheetTitle>Vyskúšať príjem</SheetTitle>
       <Panel className="grid items-end gap-4 p-5 sm:grid-cols-[1fr_auto] sm:p-6">
-        <Select label="Komu má e-faktúra prísť" value={firmId} options={liveFirms(state).map((x) => [x.id, x.name])} onChange={setFirmId} />
+        <Select label="Komu má e-faktúra prísť" value={firmId} options={liveFirms(state).map((x) => [x.id, x.name, state.settings.marks?.[x.id]])} onChange={setFirmId} />
         <Button icon={Inbox} onClick={receive}>Prijať skúšobnú</Button>
       </Panel>
       {open && <DocModal id={open} role="admin" onClose={() => setOpen(null)} />}
@@ -350,10 +352,11 @@ function DocFirms() {
         const [count, word] = docCount(docs.length).split(' ')
         return (
           <li key={firm.id} data-id={firm.id} className="min-w-0">
-            <Link to={`/admin/doklady/${firm.id}`} className="group flex h-full flex-col rounded-xl bg-surface p-5 shadow-[0_1px_2px_rgb(6_31_24/0.12)] transition-shadow hover:shadow-[inset_0_0_0_2px_var(--color-brand)] sm:p-6">
+            <Link to={`/admin/doklady/${firm.id}`} className="group relative flex h-full flex-col overflow-hidden rounded-xl bg-surface p-5 shadow-[0_1px_2px_rgb(6_31_24/0.12)] transition-shadow hover:shadow-[inset_0_0_0_2px_var(--color-brand)] sm:p-6">
+              {state.settings.marks?.[firm.id] && <span className="absolute inset-x-0 top-0 h-2" style={{ background: state.settings.marks[firm.id] }} aria-hidden />}
               <span className="flex items-start justify-between gap-3"><b className="min-w-0 break-words text-lg leading-snug">{firm.name}</b><ArrowRight size={21} className="mt-0.5 shrink-0 text-muted transition-transform group-hover:translate-x-1" aria-hidden /></span>
               <span className="mb-5 mt-6 flex items-baseline gap-2.5"><span className="text-5xl font-bold tracking-tight tabular-nums">{count}</span><span className="text-lg text-muted">{word}</span></span>
-              <span className="mt-auto block h-2 overflow-hidden rounded-full bg-brand-soft" aria-hidden><span className="block h-full rounded-full bg-brand" style={{ width: `${docs.length ? (done / docs.length) * 100 : 0}%` }} /></span>
+              <span className="mt-auto block h-2 overflow-hidden rounded-full bg-brand-soft" aria-hidden><span className="block h-full rounded-full bg-brand" style={{ width: `${docs.length ? (done / docs.length) * 100 : 0}%`, background: state.settings.marks?.[firm.id] }} /></span>
               <span className="mt-3 flex min-h-8 flex-wrap items-center justify-between gap-2"><span className="text-muted">{docs.length ? `Zaúčtované: ${done} z ${docs.length}` : 'Zatiaľ nič neposlali'}</span>{firm.closed ? <Badge>Archív</Badge> : waiting > 0 && <Badge tone="wait">Čaká: {waiting}</Badge>}</span>
             </Link>
           </li>
@@ -387,7 +390,7 @@ function FirmDocs() {
   const docs = sent.filter((x) => (cat === 'all' || x.cat === cat) && (!from || x.date >= from) && (!to || x.date <= to) && (filter.card === 'all' || x.card === filter.card) && fold(`${x.name} ${x.partner} ${x.number}`).includes(fold(filter.query)))
   return (
     <>
-      <PageHead title={firm.name} text="Doklady" back={<Link to="/admin/doklady" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Všetky firmy</Link>}><Button icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť zobrazené</Button></PageHead>
+      <PageHead firmId={firm.id} title={firm.name} text="Doklady" back={<Link to="/admin/doklady" className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-fog hover:text-white"><ArrowLeft size={19} />Všetky firmy</Link>}><Button icon={Download} disabled={!docs.length} onClick={() => downloadZip(docs, state.firms, `${firm.name}-doklady`)}>Stiahnuť zobrazené</Button></PageHead>
       <div key={round} role="search" aria-label="Filter dokladov" className="mb-5 grid items-start gap-3 sm:grid-cols-2 wide:grid-cols-[1.5fr_1.5fr_1fr_1fr]">
         <Field label="Hľadať doklad"><input className="field" value={filter.query} onChange={(e) => set('query')(e.target.value)} placeholder="Názov, partner alebo číslo" /></Field>
         <Select label="Firemná karta" value={filter.card} options={cardOptions} onChange={set('card')} />
@@ -414,9 +417,9 @@ function Messages() {
       <Panel className="grid overflow-hidden md:grid-cols-[280px_1fr]">
         <ul className={`max-h-[60dvh] divide-y divide-line overflow-y-auto border-line md:block md:border-r ${active ? 'hidden' : ''}`}>{firms.map((firm) => {
           const unread = state.messages.some((x) => x.firmId === firm.id && x.from === 'client' && !x.read)
-          return <li key={firm.id}><Link to={`/admin/spravy/${firm.id}`} className={`block px-4 py-3 ${id === firm.id ? 'bg-brand-soft' : 'hover:bg-paper'}`}><span className="flex items-center justify-between gap-2 font-semibold"><span className="truncate">{firm.name}</span>{unread && <Badge tone="late">Nová</Badge>}</span><span className="block truncate text-sm text-muted">{last(firm) ? last(firm).text || 'Priložený doklad' : 'Bez správ'}</span></Link></li>
+          return <li key={firm.id}><Link to={`/admin/spravy/${firm.id}`} style={stripe(state.settings.marks?.[firm.id])} className={`block py-3 pl-5 pr-4 ${id === firm.id ? 'bg-brand-soft' : 'hover:bg-paper'}`}><span className="flex items-center justify-between gap-2 font-semibold"><span className="truncate"><FirmMark id={firm.id} />{firm.name}</span>{unread && <Badge tone="late">Nová</Badge>}</span><span className="block truncate text-sm text-muted">{last(firm) ? last(firm).text || 'Priložený doklad' : 'Bez správ'}</span></Link></li>
         })}</ul>
-        {active ? <div className="min-w-0"><div className="flex items-center gap-2 border-b border-line px-4 py-3 font-semibold"><Link to="/admin/spravy" aria-label="Späť na zoznam" className="grid size-9 place-items-center md:hidden"><ArrowLeft size={18} /></Link>{active.name}</div><Chat key={id} firmId={id} me="admin" /></div> : <div className="hidden place-items-center md:grid"><Empty title="Vyberte klienta">Otvorí sa vám spoločná konverzácia.</Empty></div>}
+        {active ? <div className="min-w-0"><div className="flex items-center gap-2 border-b border-line px-4 py-3 font-semibold"><Link to="/admin/spravy" aria-label="Späť na zoznam" className="grid size-9 place-items-center md:hidden"><ArrowLeft size={18} /></Link><span><FirmMark id={active.id} />{active.name}</span></div><Chat key={id} firmId={id} me="admin" /></div> : <div className="hidden place-items-center md:grid"><Empty title="Vyberte klienta">Otvorí sa vám spoločná konverzácia.</Empty></div>}
       </Panel>
     </>
   )
